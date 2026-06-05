@@ -17,7 +17,7 @@
 
 ## 阶段 3 · 音频系统（§4-§7）
 - [x] §4 设备发现/热插拔/蓝牙/硬件画像
-- [ ] §5 捕获（AVAudioEngine 麦克风 + ScreenCaptureKit 系统音频 + AVAudioConverter）
+- [x] §5 捕获（AVAudioEngine 麦克风 + ScreenCaptureKit 系统音频 + AVAudioConverter）
 - [ ] §6 管线（vDSP 混音/ducking/limiter + FluidAudio VAD + 电平监控）
 - [ ] §7 录音编排/状态机/落盘 CAF/增量保存/偏好
 

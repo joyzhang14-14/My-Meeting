@@ -1,0 +1,45 @@
+import Foundation
+import SwiftUI
+
+/// 系统音频捕获后端开关。默认 .screenCaptureKit（奠基铁律 #3）。
+enum AudioBackend: String, Codable, Sendable, CaseIterable {
+    case screenCaptureKit
+    case coreAudioTap
+
+    var name: String {
+        self == .screenCaptureKit ? "ScreenCaptureKit" : "Core Audio"
+    }
+
+    var description: String {
+        switch self {
+        case .screenCaptureKit: return "在系统混音层捕获系统音频，最稳定（推荐）。"
+        case .coreAudioTap: return "Core Audio 进程 tap 直采，延迟更低（备选，部分会议 App 可能静音）。"
+        }
+    }
+
+    static func from(string s: String) -> AudioBackend? {
+        switch s.lowercased() {
+        case "screencapturekit": return .screenCaptureKit
+        case "coreaudio", "core_audio", "coreaudiotap": return .coreAudioTap
+        default: return nil
+        }
+    }
+
+    static var available: [AudioBackend] { [.screenCaptureKit, .coreAudioTap] }
+}
+
+/// 后端偏好存储（替代 backend_config.rs 的 BACKEND_CONFIG 全局单例）。
+@MainActor
+final class AudioBackendStore {
+    static let shared = AudioBackendStore()
+    private let key = "audioCaptureBackend"
+
+    var current: AudioBackend {
+        get { AudioBackend(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .screenCaptureKit }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+
+    func available() -> [AudioBackend] { AudioBackend.available }
+    func info(_ b: AudioBackend) -> (name: String, description: String) { (b.name, b.description) }
+    func reset() { current = .screenCaptureKit }
+}

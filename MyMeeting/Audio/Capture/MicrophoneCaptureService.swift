@@ -1,0 +1,183 @@
+import Foundation
+import AVFoundation
+import CoreAudio
+import OSLog
+
+/// 一次性消费 token（绕开 Swift 6 闭包内 var 捕获）。
+final class ConverterInputState: @unchecked Sendable { var consumed = false }
+
+/// 麦克风 tap 处理器：在 tap 回调（render 队列）上同步转换 16k mono → yield AudioChunk。
+/// 转换状态只在 tap 队列触碰；paused/running 由 actor 设置（benign），故 @unchecked Sendable。
+final class MicTapProcessor: @unchecked Sendable {
+    private let target: AVAudioFormat
+    private var converter: AVAudioConverter?
+    private let continuation: AsyncStream<AudioChunk>.Continuation
+    private let startUptime: Double
+    private var counter: UInt64 = 0
+    var paused = false
+    var running = true
+
+    init(inputFormat: AVAudioFormat, target: AVAudioFormat,
+         continuation: AsyncStream<AudioChunk>.Continuation, startUptime: Double) {
+        self.target = target
+        self.continuation = continuation
+        self.startUptime = startUptime
+        self.converter = AVAudioConverter(from: inputFormat, to: target)
+    }
+
+    func process(_ buffer: AVAudioPCMBuffer) {
+        guard running, !paused, let converter else { return }
+        let outCap = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 256
+        guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: outCap) else { return }
+        var error: NSError?
+        let state = ConverterInputState()
+        let status = converter.convert(to: output, error: &error) { _, statusPtr in
+            if state.consumed { statusPtr.pointee = .noDataNow; return nil }
+            state.consumed = true
+            statusPtr.pointee = .haveData
+            return buffer
+        }
+        guard status != .error, error == nil, output.frameLength > 0, let ch = output.floatChannelData else { return }
+        let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(output.frameLength)))
+        counter += 1
+        let ts = ProcessInfo.processInfo.systemUptime - startUptime
+        continuation.yield(AudioChunk(samples: samples, sampleRate: 16_000, timestamp: ts,
+                                      chunkID: counter, deviceType: .microphone))
+    }
+}
+
+/// 麦克风捕获（AVAudioEngine tap + AVAudioConverter → 16k mono）。永远走这条路。
+actor MicrophoneCaptureService {
+    private let log = Logger(subsystem: AppConstants.bundleID, category: "audio.mic")
+    nonisolated let chunks: AsyncStream<AudioChunk>
+    private let continuation: AsyncStream<AudioChunk>.Continuation
+
+    private var engine: AVAudioEngine?
+    private var processor: MicTapProcessor?
+    private var tapInstalled = false
+    private var starting = false
+    private var isRunningFlag = false
+    private var deviceListenerBlock: AudioObjectPropertyListenerBlock?
+    private var restartTask: Task<Void, Never>?
+    private nonisolated let deviceCallbackQueue = DispatchQueue(label: "\(AppConstants.bundleID).mic.devicelistener")
+
+    init() {
+        (chunks, continuation) = AsyncStream<AudioChunk>.makeStream()
+    }
+
+    var isRunning: Bool { isRunningFlag }
+    func setPaused(_ p: Bool) { processor?.paused = p }
+
+    func start() async throws {
+        guard engine == nil, !starting else { return }
+        starting = true
+        defer { starting = false }
+        let granted = await AVCaptureDevice.requestAccess(for: .audio)
+        guard granted else { log.error("microphone permission denied"); return }
+        try configureEngineAndStartTap()
+        isRunningFlag = true
+        registerDeviceChangeListener()
+    }
+
+    func stop() async {
+        restartTask?.cancel(); restartTask = nil
+        unregisterDeviceChangeListener()
+        isRunningFlag = false
+        processor?.running = false
+        guard let engine else { return }
+        if engine.isRunning { engine.stop() }
+        if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
+        self.engine = nil
+        self.processor = nil
+    }
+
+    private func configureEngineAndStartTap() throws {
+        let engine = AVAudioEngine()
+        self.engine = engine
+        let inputNode = engine.inputNode
+
+        let inputFormat = inputNode.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            self.engine = nil
+            throw AudioError.streamFailed("invalid input format (sampleRate=0)")
+        }
+        let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
+                                   channels: 1, interleaved: false)!
+        let proc = MicTapProcessor(inputFormat: inputFormat, target: target,
+                                   continuation: continuation,
+                                   startUptime: ProcessInfo.processInfo.systemUptime)
+        self.processor = proc
+
+        let bufferSize = selectBufferSize()
+        inputNode.removeTap(onBus: 0); tapInstalled = false
+
+        var startError: Error?
+        let nsErr = ObjCTryCatch {
+            inputNode.installTap(onBus: 0, bufferSize: bufferSize, format: inputFormat) { buffer, _ in
+                proc.process(buffer)
+            }
+            do { try engine.start() } catch { startError = error }
+        }
+        if let nsErr {
+            inputNode.removeTap(onBus: 0); tapInstalled = false
+            throw AudioError.streamFailed("tap/engine NSException: \(nsErr.localizedDescription)")
+        }
+        if let startError {
+            inputNode.removeTap(onBus: 0); tapInstalled = false
+            throw startError
+        }
+        tapInstalled = true
+    }
+
+    /// 蓝牙输入用 8192 吸收抖动，否则 4096。
+    private func selectBufferSize() -> AVAudioFrameCount {
+        if let id = try? CoreAudioDevice.defaultInputDeviceID(),
+           let tt = try? CoreAudioDevice.transportType(of: id),
+           tt == kAudioDeviceTransportTypeBluetooth || tt == kAudioDeviceTransportTypeBluetoothLE {
+            return 8192
+        }
+        return 4096
+    }
+
+    // MARK: - 热插拔（监听默认输入设备变化，防抖 1s 后重启 tap）
+
+    private func registerDeviceChangeListener() {
+        let sysObj = AudioObjectID(kAudioObjectSystemObject)
+        var addr = CoreAudioDevice.address(kAudioHardwarePropertyDefaultInputDevice)
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self else { return }
+            Task { await self.scheduleRestart() }
+        }
+        deviceListenerBlock = block
+        AudioObjectAddPropertyListenerBlock(sysObj, &addr, deviceCallbackQueue, block)
+    }
+
+    private func unregisterDeviceChangeListener() {
+        guard let block = deviceListenerBlock else { return }
+        let sysObj = AudioObjectID(kAudioObjectSystemObject)
+        var addr = CoreAudioDevice.address(kAudioHardwarePropertyDefaultInputDevice)
+        AudioObjectRemovePropertyListenerBlock(sysObj, &addr, deviceCallbackQueue, block)
+        deviceListenerBlock = nil
+    }
+
+    private func scheduleRestart() {
+        restartTask?.cancel()
+        restartTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await self?.restartForDeviceChange()
+        }
+    }
+
+    private func restartForDeviceChange() async {
+        guard isRunningFlag else { return }
+        processor?.running = false
+        if let engine {
+            if engine.isRunning { engine.stop() }
+            if tapInstalled { engine.inputNode.removeTap(onBus: 0); tapInstalled = false }
+        }
+        engine = nil; processor = nil
+        do { try configureEngineAndStartTap() }
+        catch { log.error("device-change restart failed: \(error.localizedDescription, privacy: .public)") }
+    }
+}

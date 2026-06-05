@@ -73,3 +73,18 @@
 - 偏离：CFString 属性读取用裸指针+Unmanaged.takeRetainedValue（避 ARC 坑）。
 - 待实测：SystemAudioDetector.listSystemAudioUsingApps 依赖 kAudioHardwarePropertyProcessObjectList/
   kAudioProcessPropertyIsRunningOutput/PID（macOS 14.2+，编译通过；运行枚举效果待实测，不可用则返回 []）。
+
+## 阶段 3 · §5 音频捕获（已编译通过）
+- Audio/Capture/：AudioChunk(CaptureDeviceType/AudioChunk/ProcessedAudioChunk/AudioError)、ObjCExceptionCatcher(.h/.m)、
+  MyMeeting-Bridging-Header.h、MicrophoneCaptureService(actor+MicTapProcessor)、SystemAudioService(协议+SystemAudio)、
+  SCKSystemAudioService(actor+SCKAudioOutput)、CoreAudioTapService(actor,备选)、AudioBackend(+Store)、SystemAudioMonitor。
+- project.yml 加 SWIFT_OBJC_BRIDGING_HEADER。
+- 偏离：
+  1. §5.2 DeviceType{microphone,system} 与 §4 DeviceType{input,output} 重名 → 捕获层改名 CaptureDeviceType。
+  2. §5.9 SystemAudioEvent 与 §4 重名 → SystemAudioMonitor 复用 §4 SystemAudioDetector 与 SystemAudioEvent
+     （payload 形态兼容；.started/.stopped → .systemAudioStarted/.systemAudioStopped）。
+  3. ObjCTryCatch 用自定义非 Sendable block 类型（dispatch_block_t 被 Swift 当 @Sendable，无法捕获 actor 状态）。
+  4. 麦克风转换移到 MicTapProcessor(@unchecked Sendable)，tap 回调内同步完成，不向 actor 传非 Sendable buffer。
+  5. AudioBackendStore 用 UserDefaults 直存（替代 @AppStorage-in-class）。
+  6. setPaused 加入 SystemAudioService 协议（供 §7 暂停门控）。
+- 待实测：CoreAudioTapService（CATapDescription/聚合设备/IOProc 指针管理）；全零阈值 1e-7 + 累计 200 块回退窗口。
