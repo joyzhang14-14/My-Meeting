@@ -88,3 +88,14 @@
   5. AudioBackendStore 用 UserDefaults 直存（替代 @AppStorage-in-class）。
   6. setPaused 加入 SystemAudioService 协议（供 §7 暂停门控）。
 - 待实测：CoreAudioTapService（CATapDescription/聚合设备/IOProc 指针管理）；全零阈值 1e-7 + 累计 200 块回退窗口。
+
+## 阶段 3 · §6 音频管线（已编译通过）
+- Audio/Pipeline/：DSP(+HighPassFilter/TruePeakLimiter/LoudnessNormalizer/NoiseSuppressor)、AudioMixerRingBuffer、
+  ProfessionalAudioMixer、VoiceActivityDetector(+SpeechSegment+speechChunks)、AudioPipeline(+AudioPipelineManager)、
+  OfflineAudioMixer(+rnnoiseApplyEnabled/BufferStats)、LevelMonitor(+SimpleLevelMonitor+AudioLevelData/Update+LevelBox)、
+  AudioDiagnostics、AudioMetricsBatcher、TranscriptPostProcessor、AudioBufferPool。
+- 偏离：
+  1. VAD 当前用 RMS 能量门限兜底（enter 0.02/exit 0.01）；FluidAudio VadManager 待 §10 接入时替换概率源（state machine 已就位）。
+  2. LoudnessNormalizer/TruePeakLimiter 为 vDSP 近似（非基线精确 EBU R128）；NoiseSuppressor 透传（rnnoiseApplyEnabled=false）。
+  3. ring buffer/offline mixer 的 take 改 static（Swift 6 重叠访问）。
+  4. LevelMonitor 用 LevelBox(@unchecked Sendable) 在 tap 回调更新，避免捕获 actor self。

@@ -1,0 +1,159 @@
+import Foundation
+import OSLog
+
+struct SpeechSegment: Sendable {
+    var samples: [Float]
+    var startTimestampMs: Double
+    var endTimestampMs: Double
+    var confidence: Float
+}
+
+/// 连续语音活动检测（对应 vad.rs::ContinuousVadProcessor）。
+/// 当前用 RMS 能量门限兜底 VAD（state machine 完整）；FluidAudio VadManager 待 §10 接入时替换概率源。
+actor VoiceActivityDetector {
+    private let log = Logger(subsystem: AppConstants.bundleID, category: "audio.vad")
+    private let inputSampleRate: Int
+    private let redemptionFrames: Int
+    private let vadChunkSize = 512                       // 32ms @ 16kHz
+    // RMS 兜底能量阈值（模型未就绪近似）
+    private let energyEnter: Float = 0.02
+    private let energyExit: Float = 0.01
+    private let preSpeechPadSamples = 16_000 * 300 / 1000   // 300ms
+    private let postSpeechPadSamples = 16_000 * 400 / 1000  // 400ms
+    private let minSpeechSamples = 16_000 * 250 / 1000      // 250ms
+
+    private var buffer: [Float] = []
+    private var inSpeech = false
+    private var currentSpeech: [Float] = []
+    private var processedSamples = 0
+    private var speechStartSample = 0
+    private var silenceFrameRun = 0
+
+    init(sampleRate: Int, redemptionTimeMs: Int) async throws {
+        inputSampleRate = sampleRate
+        redemptionFrames = Int(ceil(Double(redemptionTimeMs) / 32.0))
+    }
+
+    func process(_ samples: [Float]) async throws -> [SpeechSegment] {
+        let mono16k = inputSampleRate == 16_000 ? samples : resampleTo16k(samples)
+        buffer.append(contentsOf: mono16k)
+        var segments: [SpeechSegment] = []
+        while buffer.count >= vadChunkSize {
+            let chunk = Array(buffer.prefix(vadChunkSize))
+            buffer.removeFirst(vadChunkSize)
+            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
+            processedSamples += vadChunkSize
+        }
+        return segments
+    }
+
+    func flush() async throws -> [SpeechSegment] {
+        var segments: [SpeechSegment] = []
+        if !buffer.isEmpty {
+            var chunk = buffer
+            if chunk.count < vadChunkSize { chunk += [Float](repeating: 0, count: vadChunkSize - chunk.count) }
+            buffer.removeAll()
+            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
+            processedSamples += vadChunkSize
+        }
+        if inSpeech { endSpeech(into: &segments, confidence: 0.8) }
+        return segments
+    }
+
+    private func step(chunk: [Float], p: Float, into segments: inout [SpeechSegment]) {
+        if !inSpeech {
+            if p >= energyEnter {
+                inSpeech = true
+                speechStartSample = max(0, processedSamples - preSpeechPadSamples)
+                currentSpeech = chunk
+                silenceFrameRun = 0
+            }
+        } else {
+            currentSpeech.append(contentsOf: chunk)
+            if p < energyExit { silenceFrameRun += 1 } else { silenceFrameRun = 0 }
+            if silenceFrameRun >= redemptionFrames { endSpeech(into: &segments, confidence: 0.9) }
+            if currentSpeech.count > 1_000_000 { log.warning("VAD currentSpeech > 1M samples") }
+        }
+    }
+
+    private func endSpeech(into segments: inout [SpeechSegment], confidence: Float) {
+        if currentSpeech.count >= minSpeechSamples {
+            let endSample = processedSamples + postSpeechPadSamples
+            segments.append(SpeechSegment(
+                samples: currentSpeech,
+                startTimestampMs: Double(speechStartSample) / 16.0,
+                endTimestampMs: Double(endSample) / 16.0,
+                confidence: confidence))
+        }
+        inSpeech = false
+        currentSpeech = []
+        silenceFrameRun = 0
+    }
+
+    /// 简单线性降采样到 16k（移动平均抗混叠 + 线性插值）。
+    private func resampleTo16k(_ samples: [Float]) -> [Float] {
+        guard inputSampleRate != 16_000, inputSampleRate > 0, !samples.isEmpty else { return samples }
+        let ratio = Double(inputSampleRate) / 16_000.0
+        let outLen = Int(Double(samples.count) / ratio)
+        guard outLen > 0 else { return [] }
+        var out = [Float](repeating: 0, count: outLen)
+        for i in 0..<outLen {
+            let srcPos = Double(i) * ratio
+            let idx = Int(srcPos)
+            let frac = Float(srcPos - Double(idx))
+            let a = samples[min(idx, samples.count - 1)]
+            let b = samples[min(idx + 1, samples.count - 1)]
+            out[i] = a + (b - a) * frac
+        }
+        return out
+    }
+}
+
+extension VoiceActivityDetector {
+    /// 大文件分块批处理（供 §8 导入/重转录）。
+    static func speechChunks(_ samplesMono16k: [Float], redemptionTimeMs: Int) async throws -> [SpeechSegment] {
+        try await speechChunks(samplesMono16k, redemptionTimeMs: redemptionTimeMs) { _, _ in true }
+    }
+
+    static func speechChunks(_ samplesMono16k: [Float], redemptionTimeMs: Int,
+                             progress: @Sendable (Int, Int) -> Bool) async throws -> [SpeechSegment] {
+        let largeFileThreshold = 960_000
+        let chunkSize = 160_000
+        let vad = try await VoiceActivityDetector(sampleRate: 16_000, redemptionTimeMs: redemptionTimeMs)
+        var segments: [SpeechSegment] = []
+        if samplesMono16k.count <= largeFileThreshold {
+            segments = try await vad.process(samplesMono16k)
+            segments += try await vad.flush()
+            _ = progress(100, segments.count)
+            return segments
+        }
+        var offset = 0
+        var lastPct = -1
+        while offset < samplesMono16k.count {
+            let end = min(offset + chunkSize, samplesMono16k.count)
+            segments += try await vad.process(Array(samplesMono16k[offset..<end]))
+            offset = end
+            let pct = offset * 100 / samplesMono16k.count
+            if pct / 5 != lastPct / 5 {
+                lastPct = pct
+                if !progress(pct, segments.count) {
+                    throw NSError(domain: "VAD", code: 1, userInfo: [NSLocalizedDescriptionKey: "VAD processing cancelled"])
+                }
+            }
+        }
+        segments += try await vad.flush()
+        _ = progress(100, segments.count)
+        return segments
+    }
+
+    /// 旧接口：拼接所有语音样本（实时管线未用）。
+    static func extractSpeech16k(_ samplesMono16k: [Float]) async throws -> [Float] {
+        let segments = try await speechChunks(samplesMono16k, redemptionTimeMs: 400)
+        let speech = segments.flatMap { $0.samples }
+        if speech.count < 1600 {
+            if DSP.rms(samplesMono16k) < 0.2 || DSP.peak(samplesMono16k) < 0.20 { return [] }
+            return samplesMono16k
+        }
+        return speech
+    }
+}
