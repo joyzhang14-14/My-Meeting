@@ -161,3 +161,12 @@
      ImportDialog/PostProcessing 留待 §19/§21）。
   4. 停录后由 UI 落库（对齐 §7「本层不写库，UI 落库」）。
 - 验证：app 启动成功，UI+DB+菜单栏+Sparkle 无崩溃。
+
+---
+
+## 阶段 6 · §14 云端 LLM provider（已编译通过，无新依赖）
+- Summary/Providers/：SummaryProvider(协议+LLMModelInfo+ChatMessage+JSONSchema+ProviderError+ProviderKind+ProviderRegistry+schema dict)、
+  AnthropicProvider、OpenAICompatibleProvider(Groq/OpenAI/OpenRouter/Gemini/Custom)、OllamaProvider(+pull/delete/modelContext)。
+- 偏离：1. ModelInfo(LLM) 与 WhisperEngine.ModelInfo 冲突 → LLMModelInfo。2. 复用现有 Keychain（非新建 KeychainStore）。
+  3. streamNotes 标 nonisolated（actor 实现同步协议方法）；云端 streamNotes 为非流式回退（一次性 generateNotes）。
+  4. customOpenAI/builtinAI provider 返回 nil（custom 需 config，builtin 需 MLX §13）；gemini 用 OpenAI 兼容端点（待实测）。

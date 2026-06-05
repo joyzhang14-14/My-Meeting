@@ -30,7 +30,7 @@
 - [x] §18 录音控制 + TranscriptView 实时显示（录音→转录闭环）
 
 ## 阶段 6 · LLM 与摘要（§11-§15）
-- [ ] §14 云端 LLM provider 客户端 + 统一抽象 + Keychain
+- [x] §14 云端 LLM provider 客户端 + 统一抽象 + Keychain
 - [ ] §13 摘要引擎 + MLX built-in AI + 模板系统
 - [ ] §15 SummaryService 分块/结构化/聚合/状态
 - [ ] §11 Qwen3-ASR（MLX）+ Canary（占位）
