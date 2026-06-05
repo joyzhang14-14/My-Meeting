@@ -131,3 +131,18 @@
   3. TranscriptionService 用 dbPool 读 transcript_settings；parakeet 暂时回退 whisper（§10 接入 ParakeetEngine 后修正路由）。
   4. RecordingManager 改用 resolveEngine + activeEngine（转录在引擎 actor 跑，不阻塞主线程）。
   5. vm_kernel_page_size 非并发安全 → getpagesize()。
+
+## 阶段 4 · §10 Parakeet（FluidAudio，已编译通过，阶段4完成）
+- project.yml 加 FluidAudio（FluidInference/FluidAudio from 0.15.0→0.15.1），无额外依赖冲突。
+- **已核对真实 FluidAudio API**（与规格不同）：AsrManager(config:.default, models:)（无 configure）；
+  transcribe(_ [Float], decoderState: inout TdtDecoderState, language: Language?) -> ASRResult（无 source: 参数）；
+  TdtDecoderState() throws；AsrModels.load(from:version:)/downloadAndLoad(to:version:)；AsrModelVersion.v2/.v3；
+  ASRResult{text,confidence:Float,duration:TimeInterval,tokenTimings?}。
+- Transcription/Parakeet/：ParakeetModelCatalog(版本/状态/info/error/catalog)、ParakeetModelStore(目录/发现/校验/删除)、
+  ParakeetEngine(actor，load本地/transcribe/validateModelReady/download)。
+- TranscriptionService.parakeet 路由真正接入（ensureParakeetReady：仅本地有模型才加载，不在校验时自动下 670MB）。
+- 偏离：
+  1. 合并 ParakeetModelDownloader 到 ParakeetEngine（用 AsrModels.downloadAndLoad，粗进度 0→1.0；swift-huggingface 精确进度路径未实现）。
+  2. transcribe 每段用 fresh TdtDecoderState（VAD 段独立，无 source 参数）；ASRResult.map 用 duration 作段时长（不依赖 tokenTimings 字段名）。
+  3. RecordingManager 转录段按 chunk.timestamp 偏移到录音相对时间（引擎返回段相对时间）。
+  4. AsrModels.load(from:) 本地加载 vs downloadAndLoad(to:) 下载——目录布局/HF repo 待运行实测。

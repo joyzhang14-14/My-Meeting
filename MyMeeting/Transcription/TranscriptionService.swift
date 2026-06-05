@@ -11,7 +11,7 @@ final class TranscriptionService {
     private(set) var engine: (any TranscriptionEngine)?
     private let dbPool: DatabasePool?
     let whisper = WhisperEngine()
-    // ParakeetEngine 在 §10 接入
+    let parakeet = ParakeetEngine()
 
     var loadingModel: String?
     var loadError: String?
@@ -32,8 +32,7 @@ final class TranscriptionService {
         case "localWhisper":
             try await ensureWhisperReady()
         case "parakeet":
-            // §10 接入 ParakeetEngine；暂时回退 whisper（见 BUILD-LOG）
-            try await ensureWhisperReady()
+            try await ensureParakeetReady()
         case "elevenlabs", "assemblyai", "deepgram":
             return   // 云端流式，§12 处理
         default:
@@ -83,5 +82,14 @@ final class TranscriptionService {
             loadError = "\(error)"
             throw error
         }
+    }
+
+    /// 仅当本地已有 Parakeet 模型才加载（不在校验时自动下载 670MB）。
+    private func ensureParakeetReady() async throws {
+        guard await parakeet.hasAvailableModels() else {
+            throw TranscriptionError.engineFailed("No Parakeet model available. Please download a model first.")
+        }
+        _ = try await parakeet.validateModelReady()
+        engine = parakeet
     }
 }

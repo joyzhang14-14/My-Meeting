@@ -23,7 +23,7 @@
 
 ## 阶段 4 · 转录引擎（§9-§10）
 - [x] §9 TranscriptionEngine 协议 + WhisperKit 引擎 + 模型管理
-- [ ] §10 FluidAudio Parakeet 引擎 + 模型管理
+- [x] §10 FluidAudio Parakeet 引擎 + 模型管理
 
 ## 阶段 5 · SwiftUI 实时闭环（§17-§18）
 - [ ] §17 App 框架/导航/全局状态模型

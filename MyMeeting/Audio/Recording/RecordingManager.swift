@@ -199,15 +199,19 @@ actor RecordingManager {
         for seg in segs {
             seqCounter += 1
             let seq = seqCounter
-            let start = seg.audioStartTime
-            let end = seg.audioEndTime
+            // 引擎返回段相对时间 → 偏移到录音相对时间（加 chunk.timestamp）
+            let start = chunk.timestamp + seg.audioStartTime
+            let end = chunk.timestamp + seg.audioEndTime
             let saved = SavedTranscriptSegment(
                 id: seg.id.uuidString, text: seg.text, audioStartTime: start, audioEndTime: end,
                 duration: seg.duration, displayTime: "[\(Self.mmss(start))]",
                 confidence: seg.confidence ?? 0, sequenceID: seq)
             await saver.addTranscriptSegment(saved)
+            var uiSeg = seg
+            uiSeg.audioStartTime = start
+            uiSeg.audioEndTime = end
             let model = stateModel
-            await MainActor.run { model?.liveSegments.append(seg) }
+            await MainActor.run { model?.liveSegments.append(uiSeg) }
         }
     }
 

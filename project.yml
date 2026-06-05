@@ -20,6 +20,9 @@ packages:
   WhisperKit:
     url: https://github.com/argmaxinc/argmax-oss-swift
     from: 1.0.0
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    from: 0.15.0
 
 targets:
   MyMeeting:
@@ -36,6 +39,8 @@ targets:
         product: Sparkle
       - package: WhisperKit
         product: WhisperKit
+      - package: FluidAudio
+        product: FluidAudio
       - sdk: libsqlite3.tbd
     configFiles:
       Debug: Support/Signing.xcconfig
