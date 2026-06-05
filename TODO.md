@@ -22,7 +22,7 @@
 - [x] §7 录音编排/状态机/落盘 CAF/增量保存/偏好
 
 ## 阶段 4 · 转录引擎（§9-§10）
-- [ ] §9 TranscriptionEngine 协议 + WhisperKit 引擎 + 模型管理
+- [x] §9 TranscriptionEngine 协议 + WhisperKit 引擎 + 模型管理
 - [ ] §10 FluidAudio Parakeet 引擎 + 模型管理
 
 ## 阶段 5 · SwiftUI 实时闭环（§17-§18）

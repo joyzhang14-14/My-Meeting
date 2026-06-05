@@ -1,33 +1,87 @@
 import Foundation
+import Observation
+import GRDB
 import OSLog
 
-/// 转录任务类型（auto-translate = translate + nil language）。
-enum TranscriptionTask: Sendable {
-    case transcribe
-    case translate
-}
-
-/// 转录服务（§9 落地具体引擎；此处为占位骨架，供 §7 录音编排调用）。
-/// 按 transcript_settings.provider 分发到 whisper/parakeet/qwen3-asr/canary/云端流式。
-actor TranscriptionService {
+/// 转录服务协调者：按 transcript_settings.provider 选择/初始化引擎、校验模型就绪。
+/// 实际转录在引擎 actor 上跑（off-main）。
+@MainActor @Observable
+final class TranscriptionService {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "transcription")
-    private var prewarmed = false
+    private(set) var engine: (any TranscriptionEngine)?
+    private let dbPool: DatabasePool?
+    let whisper = WhisperEngine()
+    // ParakeetEngine 在 §10 接入
 
-    init() {}
+    var loadingModel: String?
+    var loadError: String?
 
-    /// 首启/OS 升级后预热（WhisperKit prewarm）。§9 接入真实引擎。
+    init(dbPool: DatabasePool?) {
+        self.dbPool = dbPool
+    }
+
+    /// 首启/OS 升级后预热（若有配置模型则加载触发 prewarm）。
     func prewarm() async throws {
-        prewarmed = true
+        try? await validateModelReady()
     }
 
-    /// 录音开始前校验模型就绪。占位：总是通过（§9 接入真实校验）。
-    func validateModelReady() async throws {}
-
-    /// 转录一段 16k mono 样本 → TranscriptSegment 列表。占位返回 []（§9 接入引擎）。
-    func transcribe(_ samples: [Float], language: String?, task: TranscriptionTask) async throws -> [TranscriptSegment] {
-        []
+    /// 校验当前 provider 的模型已就绪。
+    func validateModelReady() async throws {
+        let provider = await currentProvider()
+        switch provider {
+        case "localWhisper":
+            try await ensureWhisperReady()
+        case "parakeet":
+            // §10 接入 ParakeetEngine；暂时回退 whisper（见 BUILD-LOG）
+            try await ensureWhisperReady()
+        case "elevenlabs", "assemblyai", "deepgram":
+            return   // 云端流式，§12 处理
+        default:
+            throw TranscriptionError.engineFailed(
+                "Provider '\(provider)' is not supported for local transcription. Please select 'localWhisper' or 'parakeet'.")
+        }
     }
 
-    /// 卸载当前模型（停录时按 provider 调用）。占位。
-    func unloadModel() async {}
+    /// 取得（必要时初始化）当前 provider 的引擎。
+    func resolveEngine() async throws -> any TranscriptionEngine {
+        try await validateModelReady()
+        return engine ?? whisper
+    }
+
+    func unloadCurrent() async {
+        await engine?.unloadModel()
+    }
+
+    private func currentProvider() async -> String {
+        guard let dbPool else { return "parakeet" }
+        let cfg = try? await SettingsRepository(dbPool: dbPool).getTranscriptConfig()
+        return cfg?.provider ?? "parakeet"
+    }
+
+    private func ensureWhisperReady() async throws {
+        let models = (try? await whisper.discoverModels()) ?? []
+        let available = models.filter { $0.status == .available }
+
+        var target: String?
+        if let dbPool {
+            let cfg = try? await SettingsRepository(dbPool: dbPool).getTranscriptConfig()
+            if cfg?.provider == "localWhisper", let m = cfg?.model, !m.isEmpty,
+               available.contains(where: { $0.name == m }) {
+                target = m
+            }
+        }
+        if target == nil { target = available.first?.name }
+        guard let modelName = target else {
+            throw TranscriptionError.engineFailed("No Whisper models are available. Please download a model first.")
+        }
+        loadingModel = modelName
+        defer { loadingModel = nil }
+        do {
+            try await whisper.loadModel(modelName)
+            engine = whisper
+        } catch {
+            loadError = "\(error)"
+            throw error
+        }
+    }
 }

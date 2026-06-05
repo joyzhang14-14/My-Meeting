@@ -19,6 +19,7 @@ actor RecordingManager {
     private var transcriptionTask: Task<Void, Never>?
     private var elapsedTask: Task<Void, Never>?
     private var seqCounter: UInt64 = 0
+    private var activeEngine: (any TranscriptionEngine)?
 
     init(stateModel: RecordingStateModel, transcription: TranscriptionService) {
         self.stateModel = stateModel
@@ -29,7 +30,7 @@ actor RecordingManager {
 
     func start(mic: AudioDevice?, system: AudioDevice?, meetingName: String?) async throws {
         guard await !state.isRecording else { throw AudioError.configurationError }
-        try await transcription.validateModelReady()
+        activeEngine = try await transcription.resolveEngine()
 
         let prefs = RecordingPreferences.load()
         let deviceService = AudioDeviceService()
@@ -111,7 +112,8 @@ actor RecordingManager {
         transcriptionTask?.cancel(); transcriptionTask = nil
         elapsedTask?.cancel(); elapsedTask = nil
 
-        await transcription.unloadModel()
+        await transcription.unloadCurrent()
+        activeEngine = nil
 
         let folder = await saver.getMeetingFolder()
         let name = await saver.getMeetingName()
@@ -191,16 +193,17 @@ actor RecordingManager {
     }
 
     private func handleTranscription(_ chunk: AudioChunk) async {
+        guard let engine = activeEngine else { return }
         // auto-translate 默认：translate + nil language
-        let segs = (try? await transcription.transcribe(chunk.samples, language: nil, task: .translate)) ?? []
+        let segs = (try? await engine.transcribe(chunk.samples, language: nil, task: .translate)) ?? []
         for seg in segs {
             seqCounter += 1
             let seq = seqCounter
-            let start = seg.audioStartTime ?? chunk.timestamp
-            let end = seg.audioEndTime ?? start
+            let start = seg.audioStartTime
+            let end = seg.audioEndTime
             let saved = SavedTranscriptSegment(
                 id: seg.id.uuidString, text: seg.text, audioStartTime: start, audioEndTime: end,
-                duration: seg.duration ?? max(0, end - start), displayTime: "[\(Self.mmss(start))]",
+                duration: seg.duration, displayTime: "[\(Self.mmss(start))]",
                 confidence: seg.confidence ?? 0, sequenceID: seq)
             await saver.addTranscriptSegment(saved)
             let model = stateModel

@@ -114,3 +114,20 @@
   5. RecordingSaver.startAccumulation 返回 Continuation（写入端，供管线录音路径），非规格的返回 stream。
   6. RecordingManager 暂停门控走 captureService.setPaused（管线直产转录段，非 state.sendAudioChunk 路径）。
   7. TranscriptionService 占位：transcribe 返回 []，validateModelReady 通过；§9 接入真实引擎。
+
+---
+
+## 阶段 4 · §9 转录引擎抽象 + Whisper（WhisperKit，已编译通过）
+- project.yml 加 WhisperKit（argmaxinc/argmax-oss-swift from 1.0.0），仅多拉 swift-argument-parser。
+- **已核对真实 WhisperKit API**（替代规格"待实测"）：WhisperKit(_ config:) / WhisperKitConfig(model:downloadBase:prewarm:load:) /
+  transcribe(audioArray:decodeOptions:)->[TranscriptionResult] / TranscriptionSegment{start,end,text,avgLogprob,noSpeechProb,duration} /
+  DecodingOptions(task:language:temperature:wordTimestamps:logProbThreshold:noSpeechThreshold:concurrentWorkerCount:chunkingStrategy:) /
+  DecodingTask.transcribe/.translate / ChunkingStrategy.vad / download(variant:downloadBase:progressCallback:) / fetchAvailableModels()。
+- Transcription/：TranscriptionEngine(协议+TranscriptionTask/Error+默认stream)、TranscriptionService(@MainActor协调器，重写占位)、
+  Whisper/WhisperEngine(actor，模型发现/下载/加载/卸载/转录+重复清洗+置信度)、WhisperModelCatalog、WhisperBatchTranscriber、WhisperResourceMonitor。
+- 偏离：
+  1. ModelStatus 冲突（OnboardingModel struct vs WhisperEngine enum）→ Whisper 的改名 WhisperModelStatus。
+  2. unloadModel 加入 TranscriptionEngine 协议（停录卸载）。
+  3. TranscriptionService 用 dbPool 读 transcript_settings；parakeet 暂时回退 whisper（§10 接入 ParakeetEngine 后修正路由）。
+  4. RecordingManager 改用 resolveEngine + activeEngine（转录在引擎 actor 跑，不阻塞主线程）。
+  5. vm_kernel_page_size 非并发安全 → getpagesize()。
