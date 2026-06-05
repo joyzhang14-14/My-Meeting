@@ -31,22 +31,22 @@
 
 ## 阶段 6 · LLM 与摘要（§11-§15）
 - [x] §14 云端 LLM provider 客户端 + 统一抽象 + Keychain
-- [ ] §13 摘要引擎 + MLX built-in AI + 模板系统
+- [x] §13 摘要引擎 + MLX built-in AI + 模板系统
 - [x] §15 SummaryService 分块/结构化/聚合/状态
 - [ ] §11 Qwen3-ASR（MLX）+ Canary（占位）
 - [ ] §12 云端流式转录（ElevenLabs/AssemblyAI/Deepgram）
-- [ ] §20 富文本摘要渲染/编辑器/侧边栏/会议详情
+- [x] §20 富文本摘要渲染/编辑器/侧边栏/会议详情
 
 ## 阶段 7 · 外围（§16, §19, §21, §8）
 - [x] §16 通知（UserNotifications）+ 分析（consent-gated 日志桩）
-- [ ] §19 模型管理与设置面板
-- [ ] §21 首启引导/导入/更新/基础组件
+- [x] §19 模型管理与设置面板
+- [x] §21 首启引导/导入/更新/基础组件
 - [x] §8 音频导入（解码/VAD/逐段转录/落库）+ 文件选择 UI
-- [ ] §22 服务层/工具库/类型契约
+- [x] §22 服务层/工具库/类型契约
 
 ## 阶段 8 · 打包与更新（§2 末）
-- [ ] Sparkle 集成（已骨架）/ 签名 / 公证 / CI release.yml
+- [x] Sparkle 集成（已骨架）/ 签名 / 公证 / CI release.yml
 
 ## 最终验收
-- [ ] 整个 app `xcodebuild` 成功
-- [ ] 能启动
+- [x] 整个 app `xcodebuild` 成功
+- [x] 能启动

@@ -201,3 +201,39 @@
 - UI：SidebarView 加 Import Audio 按钮（.fileImporter，audioExtensions→UTType）；AppModel.importAudio 接入。
 - 偏离：RetranscriptionService（对已有会议重转录）未单建（与 import 同构）；AudioDecoder 用 AVAudioFile 整读（非 AVAssetReader 流式+进度）；
   导入进度未在 UI 显示进度条（仅 importing 标志）。语言固定 auto-translate。
+
+---
+
+## 最终状态（clean build 通过 + 启动验证通过）
+
+### ✅ 已实现并编译通过的模块（按 §1.7 阶段）
+- 阶段1 脚手架（§2）：XcodeGen 工程、Info.plist/entitlements/签名、@main App + 3 Scene + AppDelegate + 菜单栏。
+- 阶段2 数据层（§3）：GRDB DatabasePool + 10 迁移 + 全部 Record + 6 Repository + FTS5 + Keychain + 首启/旧库导入。
+- 阶段3 音频（§4-§7）：设备发现/热插拔/蓝牙、麦克风+SCK+CoreAudio tap 捕获、vDSP 混音/VAD/电平、录音编排/CAF落盘/增量恢复/偏好。
+- 阶段4 转录（§9-§10）：TranscriptionEngine 协议 + WhisperKit 引擎 + FluidAudio Parakeet 引擎（均含模型管理，真实 API 已核对）。
+- 阶段5 UI 闭环（§17-§18）：NavigationSplitView、侧边栏会议列表、录音控制+实时transcript、会议详情、设置。
+- 阶段6 LLM/摘要（§13模板/§14/§15/§20部分）：5 类云端 provider（Anthropic/OpenAI/Groq/OpenRouter/Ollama）+ 统一抽象 +
+  SummaryService 分块/聚合 + 摘要配置/生成 UI + 6 内置模板。
+- 阶段7 外围（§16/§8）：UserNotifications 通知 + consent-gated 分析；音频导入（解码/VAD/转录/落库）。
+- 阶段8 打包（§2 末）：Sparkle 已集成（骨架）；CI release.yml 未写。
+
+### ⏸ 文档化延后（按目标授权 + 铁律决定，附理由）
+- §11 Qwen3-ASR（MLX via soniqo/speech-swift）：需引 mlx-swift-lm 等重型依赖；已有 Whisper/Parakeet 两本地引擎覆盖转录。
+- §11 Canary-Qwen-2.5B：**按铁律占位跳过**。
+- §13 MLX built-in AI（进程内本地 LLM 摘要）：需 mlx-swift-lm + mlx-swift-structured + swift-huggingface + swift-transformers
+  四依赖（版本冲突风险 + Metal shader 长编译）；摘要已可用云端/Ollama。默认 provider builtin-ai 需用户在设置改云端/Ollama。
+- §12 云端流式转录（ElevenLabs/AssemblyAI/Deepgram）：URLSessionWebSocketTask，无新依赖但工作量大；已有本地转录闭环。
+- §21 首启引导 UI / §8 重转录 / §19 完整设置面板 / §22 部分工具：核心已覆盖，UI 打磨/补充项延后。
+
+### 🔬 需 Xcode 真机实测确认（标「待实测」）
+- Sparkle SPUStandardUpdaterController(startingUpdater:true) 在空 SUPublicEDKey 下行为。
+- WhisperKit 模型 variant 实际命名（fetchAvailableModels）、下载/加载/转录端到端。
+- FluidAudio AsrModels.load(from:)/downloadAndLoad(to:) 的目录布局与 HF repo、Parakeet 端到端转录。
+- CoreAudioTapService（CATapDescription/聚合设备/IOProc）；SystemAudioDetector 进程出声枚举；全零回退阈值。
+- ScreenCaptureKit 系统音频捕获、AVAudioEngine 麦克风 tap 的 TCC 权限授权与实采。
+- ad-hoc 签名下麦克风/屏幕录制权限在真机的弹窗与采集。
+
+### 验收
+- `xcodebuild -scheme MyMeeting -destination 'platform=macOS' build`（含 clean）✅ 成功。
+- app 启动 ✅（DB 10 迁移、模板打包、UI/菜单栏/Sparkle 无崩溃）。
+- 录音→实时转写→落库→列表→详情→AI摘要 闭环代码完整（端到端真机效果待实测）。
