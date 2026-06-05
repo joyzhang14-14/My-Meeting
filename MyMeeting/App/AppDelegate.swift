@@ -1,0 +1,23 @@
+import AppKit
+import OSLog
+
+/// 启动序列与退出清理（替代原 setup/RunEvent::Exit）。照搬 2.4。
+/// 完整启动序列（建库/通知授权/prewarm/摘要 ModelManager/模板目录）随各模块接入。
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let log = Logger(subsystem: AppConstants.bundleID, category: "app")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        log.info("MyMeeting did finish launching")
+        // 1. 建 GRDB 库（阻塞，失败致命）—— §3 接入
+        // 2. 请求通知授权（异步）—— §16 接入
+        // 3. 预热转录引擎（异步）—— §9 接入
+        // 4. 初始化摘要 ModelManager（异步，失败降级）—— §13 接入
+        // 5. 解析内置模板目录（同步，容错）—— §13 接入
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // 退出清理（WAL checkpoint）—— §3 接入
+        log.info("cleanup complete")
+    }
+}

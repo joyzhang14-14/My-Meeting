@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- 加载 WhisperKit/MLX/FluidAudio 的非 Apple 签名 framework/dylib -->
+    <key>com.apple.security.cs.disable-library-validation</key> <true/>
+    <!-- MLX Metal shader JIT -->
+    <key>com.apple.security.cs.allow-jit</key>                  <true/>
+    <!-- 麦克风 -->
+    <key>com.apple.security.device.audio-input</key>           <true/>
+    <!-- 不开 com.apple.security.app-sandbox -->
+</dict>
+</plist>

@@ -1,0 +1,71 @@
+name: MyMeeting
+
+options:
+  bundleIdPrefix: com.meetily
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+# 注：重型 ML 依赖（WhisperKit/FluidAudio/speech-swift/mlx-swift-lm/mlx-swift-structured/
+# swift-huggingface/swift-transformers/onnxruntime/PostHog）随对应模块（§9-§16）增量加入，
+# 见 BUILD-LOG.md。最终形态与 SPEC §2.14 一致。
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: 7.11.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.9.2
+
+targets:
+  MyMeeting:
+    type: application
+    platform: macOS
+    sources:
+      - path: MyMeeting
+        excludes:
+          - "**/README.md"
+    dependencies:
+      - package: GRDB
+        product: GRDB
+      - package: Sparkle
+        product: Sparkle
+      - sdk: libsqlite3.tbd
+    configFiles:
+      Debug: Support/Signing.xcconfig
+      Release: Support/Signing.xcconfig
+    info:
+      path: Support/Info.plist
+      properties:
+        CFBundleDisplayName: Meetily
+        CFBundleName: MyMeeting
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: "26.0"
+        NSHighResolutionCapable: true
+        NSMicrophoneUsageDescription: This application needs access to your microphone to record meeting audio.
+        NSAudioCaptureUsageDescription: This application needs permission to capture system audio output for meeting transcription and recording.
+        NSScreenCaptureUsageDescription: This application needs screen recording permission to capture system audio during meetings.
+        SUFeedURL: https://example.com/appcast.xml
+        SUPublicEDKey: ""
+        SUEnableAutomaticChecks: true
+        SUEnableInstallerLauncherService: true
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "6.0"
+        ARCHS: arm64
+        MARKETING_VERSION: "0.3.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_HARDENED_RUNTIME: true
+        CODE_SIGN_ENTITLEMENTS: Support/MyMeeting.entitlements
+        ENABLE_TESTABILITY: true
+
+schemes:
+  MyMeeting:
+    build:
+      targets:
+        MyMeeting: all
+    run:
+      config: Debug

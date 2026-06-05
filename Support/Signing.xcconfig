@@ -1,0 +1,8 @@
+// 默认签名配置（contributor 可用 Signing.local.xcconfig 覆盖）
+PRODUCT_BUNDLE_IDENTIFIER = com.meetily.ai
+CODE_SIGN_STYLE = Manual
+// Developer ID Application（非 App Store 分发；CI 用 Apple 证书）
+CODE_SIGN_IDENTITY = Developer ID Application
+DEVELOPMENT_TEAM =
+// 选择性覆盖（文件不存在则忽略，不报错）
+#include? "Signing.local.xcconfig"

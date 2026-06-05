@@ -1,0 +1,46 @@
+# XcodeGen 生成物（由 project.yml 生成，不手编不入库）
+*.xcodeproj
+*.xcworkspace
+
+# 工程指南（个人，不入库）
+CLAUDE.md
+
+# 本地签名覆盖（每人自己的证书/团队，不入库）
+Support/Signing.local.xcconfig
+
+# Xcode 派生数据与构建
+DerivedData/
+build/
+*.xcuserstate
+*.xcscmblueprint
+xcuserdata/
+
+# SwiftPM
+.build/
+.swiftpm/
+
+# 模型/录音/数据库（大文件，不入库）
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.caf
+*.wav
+*.m4a
+models/
+**/models/
+
+# 公证/分发产物
+*.dmg
+*.zip
+*.app
+
+# Sparkle 密钥（绝不入库）
+*.pem
+dsa_priv.pem
+ed25519_priv.key
+
+# macOS / 编辑器杂项
+.DS_Store
+.idea/
+.vscode/
+*.swp

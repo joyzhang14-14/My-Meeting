@@ -1,0 +1,23 @@
+import Foundation
+import AppKit
+
+/// 跨模块常量（照搬原 config.rs）。完整 Whisper 目录见 §9。
+enum AppConstants {
+    static let defaultWhisperModel  = "large-v3-turbo"            // 原 DEFAULT_WHISPER_MODEL
+    static let defaultParakeetModel = "parakeet-tdt-0.6b-v3-int8" // 原 DEFAULT_PARAKEET_MODEL
+    static let bundleID = "com.meetily.ai"
+}
+
+/// 秒 → "HH:MM:SS"（截断整数秒）。照搬原 utils.rs::format_timestamp。
+func formatTimestamp(_ seconds: Double) -> String {
+    let total = Int(seconds)
+    return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+}
+
+/// 打开系统设置某面板引导授权（macOS）。照搬原 utils.rs::open_system_settings。
+@MainActor
+func openSystemSettings(_ pane: String) {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+        NSWorkspace.shared.open(url)
+    }
+}
