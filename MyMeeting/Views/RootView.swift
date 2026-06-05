@@ -1,15 +1,20 @@
 import SwiftUI
 
-/// 根视图（占位）。完整导航/侧边栏/会议详情见 §17–§20。
+/// 根视图：NavigationSplitView（侧边栏 + 详情）。
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "waveform").font(.system(size: 48))
-            Text("Meetily").font(.largeTitle).bold()
-            Text("骨架已就绪 · 各模块陆续接入").foregroundStyle(.secondary)
+        @Bindable var model = model
+        NavigationSplitView {
+            SidebarView()
+        } detail: {
+            if let id = model.selectedMeetingID {
+                MeetingDetailView(meetingID: id)
+            } else {
+                RecordingHomeView()
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task { await model.bootstrap() }
     }
 }

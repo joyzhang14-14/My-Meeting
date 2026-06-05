@@ -9,9 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         log.info("MyMeeting did finish launching")
-        // 1. 建 GRDB 库（阻塞，失败致命）—— §3 接入
+        // 1. 建 GRDB 库：在 AppModel.init 阻塞完成（§3）
         // 2. 请求通知授权（异步）—— §16 接入
-        // 3. 预热转录引擎（异步）—— §9 接入
+        // 3. 预热转录引擎（异步，不阻塞窗口）：RootView.task → AppModel.bootstrap()
         // 4. 初始化摘要 ModelManager（异步，失败降级）—— §13 接入
         // 5. 解析内置模板目录（同步，容错）—— §13 接入
     }

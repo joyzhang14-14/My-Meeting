@@ -26,8 +26,8 @@
 - [x] §10 FluidAudio Parakeet 引擎 + 模型管理
 
 ## 阶段 5 · SwiftUI 实时闭环（§17-§18）
-- [ ] §17 App 框架/导航/全局状态模型
-- [ ] §18 录音控制 + TranscriptView 实时显示（录音→转录闭环）
+- [x] §17 App 框架/导航/全局状态模型
+- [x] §18 录音控制 + TranscriptView 实时显示（录音→转录闭环）
 
 ## 阶段 6 · LLM 与摘要（§11-§15）
 - [ ] §14 云端 LLM provider 客户端 + 统一抽象 + Keychain

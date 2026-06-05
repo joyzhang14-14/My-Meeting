@@ -1,16 +1,24 @@
 import SwiftUI
 
 /// 菜单栏内容（替代 tray.rs）。照搬 2.5。
-/// 录音控制项（start/pause/resume/stop + canRecord 判定）随 §7 RecordingStateModel 接入。
 struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        let rs = model.recordingState
         Text("Meetily").font(.headline)
         Divider()
-        // 录音控制占位（§7 接入后替换为 RecordingState 状态机驱动的项）
-        Button("Start Recording") { }.disabled(true)
+        switch rs.phase {
+        case .idle:
+            Button("Start Recording") { toggle() }
+        case .recording:
+            Button("⏸ Pause Recording") { Task { try? await model.recordingManager.pause() } }
+            Button("⏹ Stop Recording") { toggle() }
+        case .paused:
+            Button("▶ Resume Recording") { Task { try? await model.recordingManager.resume() } }
+            Button("⏹ Stop Recording") { toggle() }
+        }
         Divider()
         Button("Open Main Window") {
             NSApplication.shared.activate(ignoringOtherApps: true)
@@ -21,5 +29,18 @@ struct MenuBarContent: View {
             .disabled(!model.updater.canCheckForUpdates)
         Divider()
         Button("Quit") { NSApplication.shared.terminate(nil) }
+    }
+
+    private func toggle() {
+        let rs = model.recordingState
+        Task {
+            if rs.isRecording {
+                _ = try? await model.recordingManager.stop()
+            } else {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                openWindow(id: "main")
+                try? await model.recordingManager.start(mic: nil, system: nil, meetingName: nil)
+            }
+        }
     }
 }

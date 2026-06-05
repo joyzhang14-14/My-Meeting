@@ -146,3 +146,18 @@
   2. transcribe 每段用 fresh TdtDecoderState（VAD 段独立，无 source 参数）；ASRResult.map 用 duration 作段时长（不依赖 tokenTimings 字段名）。
   3. RecordingManager 转录段按 chunk.timestamp 偏移到录音相对时间（引擎返回段相对时间）。
   4. AsrModels.load(from:) 本地加载 vs downloadAndLoad(to:) 下载——目录布局/HF repo 待运行实测。
+
+---
+
+## 阶段 5 · SwiftUI 实时闭环（§17-§18，已编译通过 + 启动验证）
+- AppModel 接入 recordingState + transcription + recordingManager + 会议列表 ValueObservation。
+- Views/：RootView(NavigationSplitView)、SidebarView(会议列表+新建)、RecordingHomeView(控制+实时transcript+TranscriptRow)、
+  MeetingDetailView(转写+摘要占位)、SettingsView(Transcription/Models 标签页+模型下载管理)。MenuBarContent 真实录音控制。
+- **闭环打通**：录音→实时 transcript(liveSegments)→停止→TranscriptRepository.saveTranscript 落库→ValueObservation 刷新侧边栏→选中看详情。
+- 偏离（务实简化，非规格全量）：
+  1. 复用 §7 RecordingStateModel（phase/elapsed/liveSegments），不重建 §17 富 ConfigModel/TranscriptModel 缓冲去重算法。
+  2. Section(摘要模型) 与 SwiftUI.Section 冲突 → 重命名 SummarySection（不影响 JSON 契约，键名来自 SummaryResponse 属性）。
+  3. UI 用 liveSegments 直接显示（dedup 由 saver sequenceID 承担）；§17 的 7 个 Context 模型未全建（ConfigModel/OllamaDownload/
+     ImportDialog/PostProcessing 留待 §19/§21）。
+  4. 停录后由 UI 落库（对齐 §7「本层不写库，UI 落库」）。
+- 验证：app 启动成功，UI+DB+菜单栏+Sparkle 无崩溃。
