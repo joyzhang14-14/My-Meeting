@@ -13,6 +13,8 @@ final class AppModel {
     let transcription: TranscriptionService     // §9-§12
     let recordingManager: RecordingManager      // §7
     let summary: SummaryService                 // §13-§15
+    let notifications = NotificationService()    // §16
+    let analytics = AnalyticsService()           // §16
     var languagePreference: String = "auto-translate"  // 2.3.1
 
     // 全局导航
@@ -42,8 +44,11 @@ final class AppModel {
         startMeetingsObservation()
     }
 
-    /// 启动检查（预热引擎；onboarding 状态）。RootView.task 调用。
+    /// 启动检查（预热引擎；通知授权；onboarding 状态）。RootView.task 调用。
     func bootstrap() async {
+        await notifications.initialize()
+        await notifications.setConsent(true)        // 首启默认 consent=true（§2.4）
+        _ = await notifications.requestAuthorization()
         try? await transcription.prewarm()
     }
 

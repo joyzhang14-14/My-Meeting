@@ -179,3 +179,11 @@
   MeetingDetailView 加"Generate Summary"按钮（拼接转写→process→轮询状态→显示 result）。AppModel 接入 SummaryService。
 - 偏离：MeetingService/SummaryStatus 状态机/transform 未单建（UI 直接读 SummaryProcess.status/result）；
   custom-openai endpoint/ollama 自定义 endpoint 用默认；摘要结果在详情页以 JSON 文本展示（富文本块渲染 §20 留后）。
+
+## 阶段 7 · §16 通知与分析（已编译通过）
+- Notifications/：NotificationModels(AppNotification+类型+工厂+Settings/Preferences 默认值)、
+  NotificationService(actor，UserNotifications：授权/consent/show/工厂方法/落盘)、NotificationConsentStore。
+- Analytics/AnalyticsService(@MainActor @Observable，consent-gated 日志桩；PostHog 未引依赖)。
+- AppModel 接入 notifications+analytics；bootstrap 初始化通知+授权（首启 consent=true）。
+- 偏离：1. Notification → AppNotification（避 Foundation.Notification 冲突）。2. analytics 为本地日志桩（PostHog 依赖未引）。
+  3. timeout 自动撤回用 Task.sleep best-effort（系统横幅行为限制）；DND 查询返回 manualDndMode（macOS 无公开 API）。
