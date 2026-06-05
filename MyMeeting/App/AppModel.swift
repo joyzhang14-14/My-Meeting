@@ -15,11 +15,13 @@ final class AppModel {
     let summary: SummaryService                 // §13-§15
     let notifications = NotificationService()    // §16
     let analytics = AnalyticsService()           // §16
+    let importService = AudioImportService()     // §8
     var languagePreference: String = "auto-translate"  // 2.3.1
 
     // 全局导航
     var selectedMeetingID: String?
     var meetings: [Meeting] = []
+    var importing = false
 
     var dbPool: DatabasePool { database.dbPool }
 
@@ -50,6 +52,23 @@ final class AppModel {
         await notifications.setConsent(true)        // 首启默认 consent=true（§2.4）
         _ = await notifications.requestAuthorization()
         try? await transcription.prewarm()
+    }
+
+    /// 导入音频文件为新会议（§8 Beta）。
+    func importAudio(url: URL) async {
+        guard importService.validate(url: url), !importing else { return }
+        importing = true
+        defer { importing = false }
+        do {
+            let engine = try await transcription.resolveEngine()
+            let mid = try await importService.start(
+                sourceURL: url, title: nil, engine: engine, dbPool: dbPool,
+                language: nil, task: .translate, progress: { _, _ in })
+            selectedMeetingID = mid
+        } catch {
+            Logger(subsystem: AppConstants.bundleID, category: "app")
+                .error("import failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func startMeetingsObservation() {

@@ -195,3 +195,9 @@
 - project.yml：templates 作 folder reference 打包（保留 templates/ 子目录），已验证进 .app/Contents/Resources/templates/。
 - 偏离：模板驱动摘要塑形（按模板 section 定制 prompt/schema）未接入；摘要仍用固定 SummaryResponse 契约。
   MLX built-in AI（§13 BuiltInAI）未实现（需 mlx-swift-lm 等 4 依赖，默认 provider builtin-ai 需用户改云端/Ollama）。
+
+## 阶段 7 · §8 音频导入（已编译通过）
+- Audio/Import/：BatchTranscriptionConstants、AudioDecoder(AVAudioFile→16k mono)、AudioImportService(actor，解码→VAD→逐段转录→落库)。
+- UI：SidebarView 加 Import Audio 按钮（.fileImporter，audioExtensions→UTType）；AppModel.importAudio 接入。
+- 偏离：RetranscriptionService（对已有会议重转录）未单建（与 import 同构）；AudioDecoder 用 AVAudioFile 整读（非 AVAssetReader 流式+进度）；
+  导入进度未在 UI 显示进度条（仅 importing 标志）。语言固定 auto-translate。

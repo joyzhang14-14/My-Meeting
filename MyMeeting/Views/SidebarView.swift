@@ -1,8 +1,14 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 侧边栏：会议列表（ValueObservation 自动刷新）+ 新建录音入口。
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @State private var showImporter = false
+
+    private var audioTypes: [UTType] {
+        BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) }
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -27,6 +33,20 @@ struct SidebarView: View {
                 } label: {
                     Label("New Recording", systemImage: "mic.circle")
                 }
+            }
+            ToolbarItem {
+                Button {
+                    showImporter = true
+                } label: {
+                    if model.importing { ProgressView().controlSize(.small) }
+                    else { Label("Import Audio", systemImage: "square.and.arrow.down") }
+                }
+                .disabled(model.importing)
+            }
+        }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
+            if case .success(let url) = result {
+                Task { await model.importAudio(url: url) }
             }
         }
     }
