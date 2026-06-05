@@ -35,3 +35,31 @@
 ### 待 Xcode 实测确认
 - Sparkle `SPUStandardUpdaterController(startingUpdater: true)` 在空 `SUPublicEDKey` 下启动行为
   （应只是更新不可用、不崩溃）；若运行崩溃则改 `startingUpdater: false`。
+
+---
+
+## 阶段 2 · 数据层 GRDB（§3）
+
+### 已做
+- Models/：Meeting(+MeetingDetails/TranscriptItem)、Transcript、SummaryProcess、TranscriptChunk(+TranscriptDataRow)、
+  Settings(+customOpenAIConfigValue)、TranscriptSettings、MeetingNote、Licensing、SummaryModels(Block/BlockType/
+  Section/MeetingNotes/People/SummaryResponse)、TranscriptSegment、CustomOpenAIConfig、SearchTypes。
+- Persistence/：AppDatabase(+DatabasePaths/makeDatabasePool/PersistenceError/AppRuntime)、AppMigrations(10 迁移+FTS5)、
+  MeetingRepository、TranscriptRepository(+makeMatchContext)、SummaryRepository(备份/恢复)、
+  TranscriptChunkRepository、SettingsRepository(provider→列映射+Keychain)、MeetingNoteRepository、DatabaseSetup。
+- Services/Keychain.swift（kSecClassGenericPassword upsert）。
+- 接线：AppModel 启动建库（失败 fatalError）、AppDelegate 退出 WAL checkpoint、OnboardingModel.completeOnboarding 写库补全。
+- **验证**：启动 app → 库创建于 Application Support/com.meetily.ai/、10 迁移全部应用、FTS5 表建好、默认配置写入。
+
+### 假设 / 偏离
+1. **id/时间戳统一**：会议/transcript id 用 UUID 格式（前端契约）；时间戳统一 ISO8601（不复刻后端三格式混用）。
+2. **单重 JSON 编码**：SummaryRepository 写 result 单重编码（不复刻原后端双重编码 bug）。
+3. **密钥只进 Keychain**：saveApiKey 只写 Keychain，不写 settings 列（列保留 schema 兼容）。
+   转写侧 key 用 account 命名空间 "transcript:<provider>" 避免与摘要侧 provider 同名冲突。
+   故 §3.4.5 "NOT NULL 占位"分支不再需要（不写列就无 NOT NULL 问题）。
+4. **WAL/SHM 文件名**：用 path+"-wal"/"-shm"（规格示例的 appendingPathExtension("sqlite-wal") 路径不准，已修正）。
+5. **建库失败处理**：log.fault + fatalError（规格要求的 NSAlert 在 AppModel.init 极早期不便弹出，暂省，记此待补）。
+6. **首启引导建库**：当前 bootstrap() 首启直接 initializeFresh（写默认配置）；引导 UI 选择"导入旧库 vs 新建"在 §21 接入，
+   届时改为引导后调 importLegacy/initializeFresh。
+7. **ValueObservation**：GRDB ValueObservation（§3.8）是 UI 层 API，留到 §17/§18 接入会议列表/transcript 实时刷新。
+8. **updateMeetingSummary**：用 upsert（INSERT…ON CONFLICT）确保无 process 行时也能存 result。

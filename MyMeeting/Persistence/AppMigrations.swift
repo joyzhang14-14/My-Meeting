@@ -1,0 +1,167 @@
+import Foundation
+import GRDB
+
+/// 10 个 registerMigration（标识符照搬原 SQL 文件名，发布后不可改）。最终 schema 见奠基 §3.1。
+func makeMigrator() -> DatabaseMigrator {
+    var migrator = DatabaseMigrator()
+
+    // 1) 初始 schema：6 表
+    migrator.registerMigration("20250916100000_initial_schema") { db in
+        try db.create(table: "meetings") { t in
+            t.column("id", .text).primaryKey()
+            t.column("title", .text).notNull()
+            t.column("created_at", .text).notNull()
+            t.column("updated_at", .text).notNull()
+        }
+        try db.create(table: "transcripts") { t in
+            t.column("id", .text).primaryKey()
+            t.column("meeting_id", .text).notNull()
+                .references("meetings", onDelete: .cascade)
+            t.column("transcript", .text).notNull()
+            t.column("timestamp", .text).notNull()
+            t.column("summary", .text)
+            t.column("action_items", .text)
+            t.column("key_points", .text)
+        }
+        try db.create(table: "summary_processes") { t in
+            t.column("meeting_id", .text).primaryKey()
+                .references("meetings", onDelete: .cascade)
+            t.column("status", .text).notNull()
+            t.column("created_at", .text).notNull()
+            t.column("updated_at", .text).notNull()
+            t.column("error", .text)
+            t.column("result", .text)
+            t.column("start_time", .text)
+            t.column("end_time", .text)
+            t.column("chunk_count", .integer).defaults(to: 0)
+            t.column("processing_time", .double).defaults(to: 0.0)
+            t.column("metadata", .text)
+        }
+        try db.create(table: "transcript_chunks") { t in
+            t.column("meeting_id", .text).primaryKey()
+                .references("meetings", onDelete: .cascade)
+            t.column("meeting_name", .text)
+            t.column("transcript_text", .text).notNull()
+            t.column("model", .text).notNull()
+            t.column("model_name", .text).notNull()
+            t.column("chunk_size", .integer)
+            t.column("overlap", .integer)
+            t.column("created_at", .text).notNull()
+        }
+        try db.create(table: "settings") { t in
+            t.column("id", .text).primaryKey()
+            t.column("provider", .text).notNull()
+            t.column("model", .text).notNull()
+            t.column("whisperModel", .text).notNull()
+            t.column("groqApiKey", .text)
+            t.column("openaiApiKey", .text)
+            t.column("anthropicApiKey", .text)
+            t.column("ollamaApiKey", .text)
+        }
+        try db.create(table: "transcript_settings") { t in
+            t.column("id", .text).primaryKey()
+            t.column("provider", .text).notNull()
+            t.column("model", .text).notNull()
+            t.column("whisperApiKey", .text)
+            t.column("deepgramApiKey", .text)
+            t.column("elevenLabsApiKey", .text)
+            t.column("groqApiKey", .text)
+            t.column("openaiApiKey", .text)
+        }
+    }
+
+    // 2) settings += openRouterApiKey
+    migrator.registerMigration("20250920155811_add_openrouter_api_key") { db in
+        try db.alter(table: "settings") { t in
+            t.add(column: "openRouterApiKey", .text)
+        }
+    }
+
+    // 3) meetings += folder_path；transcripts += audio_start_time/audio_end_time/duration
+    migrator.registerMigration("20251006000000_add_audio_sync_fields") { db in
+        try db.alter(table: "meetings") { t in
+            t.add(column: "folder_path", .text)
+        }
+        try db.alter(table: "transcripts") { t in
+            t.add(column: "audio_start_time", .double)
+            t.add(column: "audio_end_time", .double)
+            t.add(column: "duration", .double)
+        }
+    }
+
+    // 4) settings += ollamaEndpoint
+    migrator.registerMigration("20251010153942_add_ollama_endpoint") { db in
+        try db.alter(table: "settings") { t in
+            t.add(column: "ollamaEndpoint", .text)
+        }
+    }
+
+    // 5) summary_processes += result_backup/result_backup_timestamp
+    migrator.registerMigration("20251101000000_add_summary_backup") { db in
+        try db.alter(table: "summary_processes") { t in
+            t.add(column: "result_backup", .text)
+            t.add(column: "result_backup_timestamp", .text)
+        }
+    }
+
+    // 6) settings += customOpenAIConfig；新建 licensing 表
+    migrator.registerMigration("20251105120000_add_pro_license_custom_openai") { db in
+        try db.alter(table: "settings") { t in
+            t.add(column: "customOpenAIConfig", .text)
+        }
+        try db.create(table: "licensing") { t in
+            t.column("license_key", .text).primaryKey()
+            t.column("encrypted_key", .text).notNull()
+            t.column("signature_hash", .text).notNull()
+            t.column("activation_date", .text).notNull()
+            t.column("expiry_date", .text).notNull()
+            t.column("soft_expiry_date", .text).notNull()
+            t.column("max_activation_time", .text).notNull()
+            t.column("duration", .integer).notNull()
+            t.column("generated_on", .text).notNull()
+            t.column("is_soft_expired", .integer).defaults(to: 0)
+        }
+    }
+
+    // 7) licensing += grace_period（604800 秒）
+    migrator.registerMigration("20251110000000_add_grace_period_to_licensing") { db in
+        try db.alter(table: "licensing") { t in
+            t.add(column: "grace_period", .integer).notNull().defaults(to: 604800)
+        }
+    }
+
+    // 8) transcripts += speaker
+    migrator.registerMigration("20251110000001_add_speaker_field") { db in
+        try db.alter(table: "transcripts") { t in
+            t.add(column: "speaker", .text)
+        }
+    }
+
+    // 9) meeting_notes 表 + 索引 + FTS5 全文搜索
+    migrator.registerMigration("20251223000000_add_meeting_notes") { db in
+        try db.create(table: "meeting_notes") { t in
+            t.column("meeting_id", .text).primaryKey().notNull()
+                .references("meetings", onDelete: .cascade)
+            t.column("notes_markdown", .text)
+            t.column("notes_json", .text)
+            t.column("created_at", .text).notNull()
+            t.column("updated_at", .text).notNull()
+        }
+        try db.create(index: "idx_meeting_notes_meeting_id",
+                      on: "meeting_notes", columns: ["meeting_id"])
+        // FTS5 外部内容表 + 触发器同步（§3.5）：索引 transcripts.transcript
+        try db.create(virtualTable: "transcript_ft", using: FTS5()) { t in
+            t.synchronize(withTable: "transcripts")
+            t.column("transcript")
+        }
+    }
+
+    // 10) settings += geminiApiKey
+    migrator.registerMigration("20251229000000_add_gemini_api_key") { db in
+        try db.alter(table: "settings") { t in
+            t.add(column: "geminiApiKey", .text)
+        }
+    }
+
+    return migrator
+}

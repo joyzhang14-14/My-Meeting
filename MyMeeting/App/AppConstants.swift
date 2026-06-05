@@ -8,6 +8,9 @@ enum AppConstants {
     static let bundleID = "com.meetily.ai"
 }
 
+/// 当前时间 ISO 8601（UTC）字符串。全项目时间戳统一用此格式（§3.6）。
+func isoNow() -> String { ISO8601DateFormatter().string(from: Date()) }
+
 /// 秒 → "HH:MM:SS"（截断整数秒）。照搬原 utils.rs::format_timestamp。
 func formatTimestamp(_ seconds: Double) -> String {
     let total = Int(seconds)

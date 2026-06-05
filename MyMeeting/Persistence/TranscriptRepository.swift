@@ -1,0 +1,87 @@
+import Foundation
+import GRDB
+
+/// transcripts 落盘 + 全文搜索。
+struct TranscriptRepository: Sendable {
+    let dbPool: DatabasePool
+
+    /// 事务保存：新建一条 meeting + 逐条插 transcripts。返回新建的 meeting_id。
+    func saveTranscript(meetingTitle: String, segments: [TranscriptSegment],
+                        folderPath: String?) async throws -> String {
+        let meetingID = "meeting-\(UUID().uuidString)"
+        let now = isoNow()
+        try await dbPool.write { db in
+            try Meeting(id: meetingID, title: meetingTitle, createdAt: now, updatedAt: now,
+                        folderPath: folderPath).insert(db)
+            for seg in segments {
+                let t = Transcript(id: "transcript-\(UUID().uuidString)",
+                                   meetingId: meetingID,
+                                   transcript: seg.text, timestamp: now,
+                                   summary: nil, actionItems: nil, keyPoints: nil,
+                                   audioStartTime: seg.audioStartTime, audioEndTime: seg.audioEndTime,
+                                   duration: seg.duration, speaker: seg.speaker)
+                try t.insert(db)
+            }
+        }
+        return meetingID
+    }
+
+    /// 录音实时追加单段：直接插一条 transcripts，不新建 meeting。
+    func appendTranscript(meetingID: String, transcript: String, timestamp: String,
+                          summary: String = "", actionItems: String = "", keyPoints: String = "",
+                          audioStartTime: Double? = nil, audioEndTime: Double? = nil,
+                          duration: Double? = nil, speaker: String? = nil) async throws {
+        try await dbPool.write { db in
+            let t = Transcript(id: "transcript-\(UUID().uuidString)",
+                               meetingId: meetingID,
+                               transcript: transcript, timestamp: timestamp,
+                               summary: summary, actionItems: actionItems, keyPoints: keyPoints,
+                               audioStartTime: audioStartTime, audioEndTime: audioEndTime,
+                               duration: duration, speaker: speaker)
+            try t.insert(db)
+        }
+    }
+
+    /// 全文搜索（FTS5），返回带上下文片段的结果。
+    func searchTranscripts(query: String) async throws -> [TranscriptSearchResult] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        return try await dbPool.read { db in
+            guard let pattern = FTS5Pattern(matchingAllTokensIn: trimmed) else { return [] }
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT m.id AS mid, m.title AS title, t.transcript AS transcript, t.timestamp AS ts
+                FROM transcript_ft
+                JOIN transcripts t ON t.rowid = transcript_ft.rowid
+                JOIN meetings m    ON m.id = t.meeting_id
+                WHERE transcript_ft MATCH :pattern
+                ORDER BY rank
+                """,
+                arguments: ["pattern": pattern])
+            return rows.map { row in
+                let full: String = row["transcript"]
+                return TranscriptSearchResult(
+                    id: row["mid"], title: row["title"],
+                    matchContext: makeMatchContext(full, query: trimmed),
+                    timestamp: row["ts"])
+            }
+        }
+    }
+}
+
+/// 匹配点前后各 100 字符的上下文片段（Unicode 安全，按 Character 切）。
+func makeMatchContext(_ transcript: String, query: String) -> String {
+    let chars = Array(transcript)
+    let lower = transcript.lowercased()
+    if let r = lower.range(of: query.lowercased()) {
+        let matchStart = lower.distance(from: lower.startIndex, to: r.lowerBound)
+        let start = max(0, matchStart - 100)
+        let end = min(chars.count, matchStart + query.count + 100)
+        guard start < end else { return String(chars.prefix(200)) }
+        var ctx = String(chars[start..<end])
+        if start > 0 { ctx = "..." + ctx }
+        if end < chars.count { ctx = ctx + "..." }
+        return ctx
+    } else {
+        return String(chars.prefix(200))
+    }
+}

@@ -17,7 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // 退出清理（WAL checkpoint）—— §3 接入
+        // 退出清理：WAL checkpoint（对齐原 db_manager.cleanup()）
+        if let pool = AppRuntime.model?.database.dbPool {
+            try? pool.writeWithoutTransaction { db in
+                try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            }
+        }
         log.info("cleanup complete")
     }
 }

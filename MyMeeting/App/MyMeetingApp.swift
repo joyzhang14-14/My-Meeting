@@ -22,8 +22,8 @@ struct MyMeetingApp: App {
             }
         }
 
-        // ② 设置窗口（⌘,）
-        Settings {
+        // ② 设置窗口（⌘,）。SwiftUI.Settings 消歧（与 GRDB Settings Record 同名）
+        SwiftUI.Settings {
             SettingsView().environment(model)
         }
 

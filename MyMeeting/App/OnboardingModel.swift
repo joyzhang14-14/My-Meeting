@@ -50,12 +50,14 @@ final class OnboardingModel {
     }
 
     /// 完成引导（顺序很关键：先写库后置完成位）。照搬 complete_onboarding。
-    /// 注：SettingsRepository 写库（步骤 1/2）在 §3 数据层接入后补全；当前仅置完成位。
     func completeOnboarding(model: String, db: DatabasePool) async throws {
-        // TODO(§3): SettingsRepository.saveModelConfig(db, provider:"builtin-ai", model:model,
-        //           whisperModel:"large-v3", apiKey:nil)
-        // TODO(§3): SettingsRepository.saveTranscriptConfig(db, provider:"parakeet",
-        //           model: AppConstants.defaultParakeetModel)
+        // 1/2. 先写库（builtin-ai 摘要配置 + parakeet 转写配置）
+        let settings = SettingsRepository(dbPool: db)
+        try await settings.saveModelConfig(provider: "builtin-ai", model: model,
+                                           whisperModel: "large-v3", ollamaEndpoint: nil)
+        try await settings.saveTranscriptConfig(provider: "parakeet",
+                                                model: AppConstants.defaultParakeetModel)
+        // 3. 以上成功后才置完成位
         var s = await statusOrDefault()
         s.completed = true
         s.currentStep = 4

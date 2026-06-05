@@ -8,12 +8,12 @@
 - [x] 空窗口 + 菜单栏图标可编译启动（xcodegen generate + xcodebuild build）✅ BUILD SUCCEEDED
 
 ## 阶段 2 · 数据层 GRDB（§3）
-- [ ] DatabasePool + prepareDatabase（PRAGMA）
-- [ ] DatabaseMigrator 全部 10 个 migrations
-- [ ] Record 类型（Meeting/Transcript/SummaryProcess/TranscriptChunk/Settings/TranscriptSettings/MeetingNote）
-- [ ] Repository（Meeting/Profile/Settings…）+ FTS5 + ValueObservation
-- [ ] 首启检测/旧库导入（DatabaseSetup）
-- [ ] AppModel.db 接入 + AppDelegate 建库 + 退出 checkpoint + OnboardingModel 写库补全
+- [x] DatabasePool + prepareDatabase（PRAGMA）
+- [x] DatabaseMigrator 全部 10 个 migrations
+- [x] Record 类型（Meeting/Transcript/SummaryProcess/TranscriptChunk/Settings/TranscriptSettings/MeetingNote）
+- [x] Repository（Meeting/Profile/Settings…）+ FTS5 + ValueObservation
+- [x] 首启检测/旧库导入（DatabaseSetup）
+- [x] AppModel.db 接入 + AppDelegate 建库 + 退出 checkpoint + OnboardingModel 写库补全
 
 ## 阶段 3 · 音频系统（§4-§7）
 - [ ] §4 设备发现/热插拔/蓝牙/硬件画像
