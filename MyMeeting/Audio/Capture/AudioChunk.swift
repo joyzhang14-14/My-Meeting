@@ -23,28 +23,40 @@ struct ProcessedAudioChunk: Sendable {
     var deviceType: CaptureDeviceType
 }
 
-/// 捕获/录制错误分类。
+/// 捕获/录制错误分类（§5 + §7 并集）。
 enum AudioError: Error, Sendable {
     case deviceDisconnected
     case streamFailed(String)
+    case processingFailed
+    case transcriptionFailed
+    case channelClosed
+    case initializationFailed
+    case configurationError
     case permissionDenied
-    case sampleRateUnsupported
     case bufferOverflow
+    case sampleRateUnsupported
 
     var isRecoverable: Bool {
         switch self {
-        case .permissionDenied: return false
-        default: return true
+        case .deviceDisconnected, .streamFailed, .processingFailed, .transcriptionFailed, .bufferOverflow:
+            return true
+        case .channelClosed, .initializationFailed, .configurationError, .permissionDenied, .sampleRateUnsupported:
+            return false
         }
     }
 
     var userMessage: String {
         switch self {
-        case .deviceDisconnected: return "音频设备已断开"
-        case .streamFailed(let m): return "音频流建立失败：\(m)"
-        case .permissionDenied: return "音频权限被拒绝，请到系统设置授权"
-        case .sampleRateUnsupported: return "设备采样率不受支持"
-        case .bufferOverflow: return "音频缓冲溢出"
+        case .deviceDisconnected: return "Audio device was disconnected"
+        case .streamFailed: return "Audio stream failed"
+        case .processingFailed: return "Audio processing failed"
+        case .transcriptionFailed: return "Transcription failed"
+        case .channelClosed: return "Audio channel was closed"
+        case .initializationFailed: return "Failed to initialize audio system"
+        case .configurationError: return "Audio configuration error"
+        case .permissionDenied: return "Microphone or screen-recording permission denied"
+        case .bufferOverflow: return "Audio buffer overflow"
+        case .sampleRateUnsupported: return "Unsupported sample rate"
         }
     }
 }

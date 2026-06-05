@@ -19,7 +19,7 @@
 - [x] §4 设备发现/热插拔/蓝牙/硬件画像
 - [x] §5 捕获（AVAudioEngine 麦克风 + ScreenCaptureKit 系统音频 + AVAudioConverter）
 - [x] §6 管线（vDSP 混音/ducking/limiter + VAD + 电平监控）
-- [ ] §7 录音编排/状态机/落盘 CAF/增量保存/偏好
+- [x] §7 录音编排/状态机/落盘 CAF/增量保存/偏好
 
 ## 阶段 4 · 转录引擎（§9-§10）
 - [ ] §9 TranscriptionEngine 协议 + WhisperKit 引擎 + 模型管理

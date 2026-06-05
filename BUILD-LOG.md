@@ -99,3 +99,18 @@
   2. LoudnessNormalizer/TruePeakLimiter 为 vDSP 近似（非基线精确 EBU R128）；NoiseSuppressor 透传（rnnoiseApplyEnabled=false）。
   3. ring buffer/offline mixer 的 take 改 static（Swift 6 重叠访问）。
   4. LevelMonitor 用 LevelBox(@unchecked Sendable) 在 tap 回调更新，避免捕获 actor self。
+
+## 阶段 3 · §7 录音编排（已编译通过，阶段3完成）
+- Audio/Recording/：RecordingState(actor状态机+错误熔断)、RecordingStateModel(@Observable+TranscriptionStatus)、
+  RecordingManager(actor编排)、RecordingSaver(actor+SavedTranscriptSegment/MeetingMetadata/DeviceInfo)、
+  IncrementalSaver(actor checkpoint+AVAudioFile合并+崩溃恢复)、RecordingPreferences(+sanitizeFilename/createMeetingFolder)。
+- Audio/Capture/AudioCaptureService.swift（门面，包装麦克风+系统服务）。
+- Transcription/TranscriptionService.swift（占位骨架，§9 落地引擎）。
+- 偏离：
+  1. AudioError 合并为 §5+§7 并集（streamFailed 保留 String）。
+  2. TranscriptSegment 二义 → 磁盘 DTO 改名 SavedTranscriptSegment（snake_case CodingKeys）；RecordingManager 转换。
+  3. **采样率统一 16k**：§5 捕获统一输出 16k mono → 管线/录音全链路 16k；规格的录音48k/转录16k双路未实现，录音为 16k mono CAF。待优化。
+  4. RecordingState.disconnectedDevice 用 DeviceMonitorType（避 DeviceType 二义）。
+  5. RecordingSaver.startAccumulation 返回 Continuation（写入端，供管线录音路径），非规格的返回 stream。
+  6. RecordingManager 暂停门控走 captureService.setPaused（管线直产转录段，非 state.sendAudioChunk 路径）。
+  7. TranscriptionService 占位：transcribe 返回 []，validateModelReady 通过；§9 接入真实引擎。
