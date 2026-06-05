@@ -32,6 +32,9 @@ targets:
       - path: MyMeeting
         excludes:
           - "**/README.md"
+          - "Resources/templates/**"
+      - path: MyMeeting/Resources/templates
+        type: folder
     dependencies:
       - package: GRDB
         product: GRDB

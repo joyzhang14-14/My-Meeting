@@ -1,0 +1,15 @@
+{
+  "name": "Daily Standup",
+  "description": "A template for daily standup meetings tracking progress and blockers.",
+  "sections": [
+    { "title": "Date", "instruction": "The date and time of the standup.", "format": "string" },
+    { "title": "Attendees", "instruction": "List all attendees present.", "format": "list" },
+    { "title": "Yesterday", "instruction": "What each person completed yesterday.", "format": "list",
+      "example_item_format": "| **Person** | Completed |\n| --- | --- |" },
+    { "title": "Today", "instruction": "What each person plans to do today.", "format": "list",
+      "example_item_format": "| **Person** | Plan |\n| --- | --- |" },
+    { "title": "Blockers", "instruction": "List any blockers raised.", "format": "list",
+      "item_format": "| **Person** | Blocker | Needs |\n| --- | --- | --- |" },
+    { "title": "Notes", "instruction": "Any additional notes from the standup.", "format": "paragraph" }
+  ]
+}

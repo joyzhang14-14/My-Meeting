@@ -187,3 +187,11 @@
 - AppModel 接入 notifications+analytics；bootstrap 初始化通知+授权（首启 consent=true）。
 - 偏离：1. Notification → AppNotification（避 Foundation.Notification 冲突）。2. analytics 为本地日志桩（PostHog 依赖未引）。
   3. timeout 自动撤回用 Task.sleep best-effort（系统横幅行为限制）；DND 查询返回 manualDndMode（macOS 无公开 API）。
+
+## 阶段 6/7 · §13 模板系统（部分，已编译通过）
+- Resources/templates/：6 个内置模板 JSON（standard_meeting/daily_standup/project_sync/retrospective/
+  sales_marketing_client_call/psychatric_session，文件名照搬含 psychatric 拼写）。
+- Summary/Templates/TemplateService.swift（list/get/validate，bundle + 用户覆盖目录）。
+- project.yml：templates 作 folder reference 打包（保留 templates/ 子目录），已验证进 .app/Contents/Resources/templates/。
+- 偏离：模板驱动摘要塑形（按模板 section 定制 prompt/schema）未接入；摘要仍用固定 SummaryResponse 契约。
+  MLX built-in AI（§13 BuiltInAI）未实现（需 mlx-swift-lm 等 4 依赖，默认 provider builtin-ai 需用户改云端/Ollama）。

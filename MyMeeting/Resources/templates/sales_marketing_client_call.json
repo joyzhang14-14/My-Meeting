@@ -1,0 +1,16 @@
+{
+  "name": "Client / Sales Meeting",
+  "description": "A template for client or sales calls capturing goals, deliverables, and next steps.",
+  "sections": [
+    { "title": "Meeting Metadata", "instruction": "Date, time, and meeting context.", "format": "string" },
+    { "title": "Attendees", "instruction": "List all attendees and their organizations.", "format": "list" },
+    { "title": "Client Goals & Success Criteria", "instruction": "Summarize the client's goals and what success looks like.", "format": "paragraph" },
+    { "title": "Agreed Deliverables", "instruction": "Deliverables agreed during the call.", "format": "list",
+      "item_format": "| **Deliverable** | Owner | Due |\n| --- | --- | --- |" },
+    { "title": "Commercial Terms Discussed", "instruction": "Summarize any pricing or commercial terms discussed.", "format": "paragraph" },
+    { "title": "Risks & Concerns", "instruction": "Client risks or concerns raised.", "format": "list",
+      "item_format": "| **Concern** | Mitigation |\n| --- | --- |" },
+    { "title": "Next Steps", "instruction": "Agreed next steps and follow-ups.", "format": "list",
+      "item_format": "| **Step** | Owner | Due |\n| --- | --- | --- |" }
+  ]
+}

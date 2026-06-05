@@ -1,0 +1,17 @@
+{
+  "name": "Retrospective (Agile)",
+  "description": "A template for agile retrospectives capturing what to start, stop, and continue.",
+  "sections": [
+    { "title": "Sprint", "instruction": "The sprint identifier or name.", "format": "string" },
+    { "title": "Attendance", "instruction": "List all attendees.", "format": "list" },
+    { "title": "Start Doing", "instruction": "Things the team should start doing.", "format": "list",
+      "item_format": "| **Item** | Owner |\n| --- | --- |" },
+    { "title": "Stop Doing", "instruction": "Things the team should stop doing.", "format": "list",
+      "item_format": "| **Item** | Reason |\n| --- | --- |" },
+    { "title": "Continue Doing", "instruction": "Things the team should continue doing.", "format": "list",
+      "item_format": "| **Item** | Why |\n| --- | --- |" },
+    { "title": "Action Items", "instruction": "Assigned follow-up actions.", "format": "list",
+      "item_format": "| **Owner** | Task | Due |\n| --- | --- | --- |" },
+    { "title": "Notes & Votes", "instruction": "Additional notes and voting results.", "format": "paragraph" }
+  ]
+}

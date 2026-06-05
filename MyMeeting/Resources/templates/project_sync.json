@@ -1,0 +1,19 @@
+{
+  "name": "Project Sync / Status Update",
+  "description": "A template for project status sync meetings tracking milestones, risks, and decisions.",
+  "sections": [
+    { "title": "Meeting Date & Time", "instruction": "Date and time of the project sync.", "format": "string" },
+    { "title": "Attendees", "instruction": "List all attendees.", "format": "list" },
+    { "title": "Milestones & Status", "instruction": "Milestones and their current status.", "format": "list",
+      "item_format": "| **Milestone** | Status | Owner | Due |\n| --- | --- | --- | --- |" },
+    { "title": "Progress Summary", "instruction": "Summarize overall progress since last sync.", "format": "paragraph" },
+    { "title": "Top Risks & Mitigations", "instruction": "Key risks and mitigation plans.", "format": "list",
+      "item_format": "| **Risk** | Impact | Mitigation |\n| --- | --- | --- |" },
+    { "title": "Key Decisions", "instruction": "Decisions made during the sync.", "format": "list",
+      "item_format": "| **Decision** | Rationale | Owner |\n| --- | --- | --- |" },
+    { "title": "Action Items", "instruction": "Assigned tasks with owners and due dates.", "format": "list",
+      "item_format": "| **Owner** | Task | Due |\n| --- | --- | --- |" },
+    { "title": "Related Documents", "instruction": "Referenced documents and links.", "format": "list",
+      "item_format": "| **Document** | Link |\n| --- | --- |" }
+  ]
+}

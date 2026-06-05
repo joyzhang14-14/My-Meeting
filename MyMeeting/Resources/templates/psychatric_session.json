@@ -1,0 +1,20 @@
+{
+  "name": "Psychiatric Session Note (SOAP + AI Hybrid)",
+  "description": "A clinical template for psychiatric sessions using SOAP structure with AI assistance.",
+  "sections": [
+    { "title": "Session Metadata", "instruction": "Date, time, session number, and modality.", "format": "string" },
+    { "title": "AI Session Summary", "instruction": "AI-generated one-paragraph summary of the session.", "format": "paragraph" },
+    { "title": "Subjective (S)", "instruction": "Patient's reported symptoms, concerns, and history in their own words.", "format": "paragraph" },
+    { "title": "Objective (O)", "instruction": "Clinician's observations, mental status exam findings.", "format": "paragraph" },
+    { "title": "Assessment (A)", "instruction": "Clinical assessment and impressions.", "format": "paragraph" },
+    { "title": "Plan (P)", "instruction": "Treatment plan items.", "format": "list",
+      "item_format": "| **Item** | Detail |\n| --- | --- |" },
+    { "title": "Medications", "instruction": "Current and changed medications.", "format": "list",
+      "item_format": "| **Medication** | Dose | Change |\n| --- | --- | --- |" },
+    { "title": "Diagnoses (DSM/ICD)", "instruction": "Diagnoses with DSM/ICD codes.", "format": "list",
+      "item_format": "| **Diagnosis** | Code |\n| --- | --- |" },
+    { "title": "Safety & Risk Management", "instruction": "Risk assessment and safety planning.", "format": "paragraph" },
+    { "title": "Next Appointment", "instruction": "Date and focus of the next appointment.", "format": "string" },
+    { "title": "Audit Trail", "instruction": "Clinician notes for the record.", "format": "paragraph" }
+  ]
+}
