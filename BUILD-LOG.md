@@ -63,3 +63,13 @@
    届时改为引导后调 importLegacy/initializeFresh。
 7. **ValueObservation**：GRDB ValueObservation（§3.8）是 UI 层 API，留到 §17/§18 接入会议列表/transcript 实时刷新。
 8. **updateMeetingSummary**：用 upsert（INSERT…ON CONFLICT）确保无 process 行时也能存 result。
+
+---
+
+## 阶段 3 · §4 音频设备（已编译通过）
+- Audio/Devices/：CoreAudioDevice(裸 CA 封装)、AudioDeviceTypes、AudioDeviceService、DefaultDevices、
+  InputDeviceKind(三层检测+自适应缓冲)、AudioDeviceMonitor(事件监听+对账计数)、DeviceFallback、
+  SystemAudioDetector(进程出声枚举)、HardwareProfile。
+- 偏离：CFString 属性读取用裸指针+Unmanaged.takeRetainedValue（避 ARC 坑）。
+- 待实测：SystemAudioDetector.listSystemAudioUsingApps 依赖 kAudioHardwarePropertyProcessObjectList/
+  kAudioProcessPropertyIsRunningOutput/PID（macOS 14.2+，编译通过；运行枚举效果待实测，不可用则返回 []）。
