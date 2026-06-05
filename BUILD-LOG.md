@@ -170,3 +170,12 @@
 - 偏离：1. ModelInfo(LLM) 与 WhisperEngine.ModelInfo 冲突 → LLMModelInfo。2. 复用现有 Keychain（非新建 KeychainStore）。
   3. streamNotes 标 nonisolated（actor 实现同步协议方法）；云端 streamNotes 为非流式回退（一次性 generateNotes）。
   4. customOpenAI/builtinAI provider 返回 nil（custom 需 config，builtin 需 MLX §13）；gemini 用 OpenAI 兼容端点（待实测）。
+
+## 阶段 6 · §15 摘要处理服务（已编译通过，摘要闭环）
+- Summary/SummaryService.swift（actor）：process→createOrReset+saveTranscriptData→后台 Task→runChunks(清洗+分块+provider分发+逐块)→
+  aggregate(§15.7.2 同名分区累加+MeetingNotes镜像)→updateProcessCompleted/Failed。复用 SummaryResponse 作聚合类型（makeEmptySummary 自由函数）。
+- 摘要 prompt（§15.7.3）、字符级滑窗分块（§15.5，Ollama phi4/llama→10000 其它→30000）、云端 key 校验。
+- UI：SettingsView 加 Summary 标签页（provider/model/API key 配置→saveModelConfig+saveApiKey）；
+  MeetingDetailView 加"Generate Summary"按钮（拼接转写→process→轮询状态→显示 result）。AppModel 接入 SummaryService。
+- 偏离：MeetingService/SummaryStatus 状态机/transform 未单建（UI 直接读 SummaryProcess.status/result）；
+  custom-openai endpoint/ollama 自定义 endpoint 用默认；摘要结果在详情页以 JSON 文本展示（富文本块渲染 §20 留后）。

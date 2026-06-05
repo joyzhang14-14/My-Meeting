@@ -10,6 +10,9 @@ final class ModelDownloadState {
 struct SettingsView: View {
     var body: some View {
         TabView {
+            Tab("Summary", systemImage: "sparkles") {
+                SummarySettingsTab()
+            }
             Tab("Transcription", systemImage: "waveform") {
                 TranscriptionSettingsTab()
             }
@@ -18,6 +21,56 @@ struct SettingsView: View {
             }
         }
         .frame(width: 640, height: 480)
+    }
+}
+
+struct SummarySettingsTab: View {
+    @Environment(AppModel.self) private var model
+    @State private var provider = "claude"
+    @State private var modelName = "claude-sonnet-4-6"
+    @State private var apiKey = ""
+    @State private var saved = false
+
+    private let providers = ["claude", "openai", "groq", "openrouter", "ollama", "gemini"]
+
+    var body: some View {
+        Form {
+            Section("AI Summary Engine") {
+                Picker("Provider", selection: $provider) {
+                    ForEach(providers, id: \.self) { Text($0).tag($0) }
+                }
+                TextField("Model", text: $modelName)
+                if provider != "ollama" {
+                    SecureField("API Key", text: $apiKey)
+                }
+            }
+            Section {
+                Button("Save") { save() }
+                if saved { Text("Saved ✓").foregroundStyle(.green).font(.caption) }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await load() }
+        .onChange(of: provider) { _, _ in saved = false }
+    }
+
+    private func load() async {
+        if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getModelConfig() {
+            provider = cfg.provider
+            modelName = cfg.model
+        }
+        let k = try? await SettingsRepository(dbPool: model.dbPool).getApiKey(provider: provider)
+        apiKey = (k ?? nil) ?? ""
+    }
+
+    private func save() {
+        let p = provider, m = modelName, k = apiKey
+        Task {
+            let repo = SettingsRepository(dbPool: model.dbPool)
+            try? await repo.saveModelConfig(provider: p, model: m, whisperModel: "large-v3", ollamaEndpoint: nil)
+            if p != "ollama", !k.isEmpty { try? await repo.saveApiKey(provider: p, apiKey: k) }
+            saved = true
+        }
     }
 }
 

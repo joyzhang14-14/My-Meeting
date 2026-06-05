@@ -6,6 +6,7 @@ struct MeetingDetailView: View {
     let meetingID: String
     @State private var details: MeetingDetails?
     @State private var summaryJSON: String?
+    @State private var isGenerating = false
 
     var body: some View {
         Group {
@@ -17,6 +18,17 @@ struct MeetingDetailView: View {
         }
         .task(id: meetingID) { await load() }
         .navigationTitle(details?.title ?? "Meeting")
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    generate()
+                } label: {
+                    if isGenerating { ProgressView().controlSize(.small) }
+                    else { Label("Generate Summary", systemImage: "sparkles") }
+                }
+                .disabled(isGenerating || (details?.transcripts.isEmpty ?? true))
+            }
+        }
     }
 
     @ViewBuilder
@@ -56,5 +68,30 @@ struct MeetingDetailView: View {
     private func load() async {
         details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
         summaryJSON = try? await SummaryRepository(dbPool: model.dbPool).getSummaryData(meetingID: meetingID)?.result
+    }
+
+    private func generate() {
+        guard let d = details, !d.transcripts.isEmpty else { return }
+        isGenerating = true
+        let text = d.transcripts.map(\.text).joined(separator: "\n")
+        Task {
+            let cfg = try? await SettingsRepository(dbPool: model.dbPool).getModelConfig()
+            let provider = cfg?.provider ?? "claude"
+            let modelName = cfg?.model ?? "claude-sonnet-4-6"
+            _ = try? await model.summary.process(meetingID: meetingID, text: text,
+                                                 provider: provider, modelName: modelName)
+            // 轮询状态直到非 processing（最多 ~120s）
+            for _ in 0..<120 {
+                try? await Task.sleep(for: .seconds(1))
+                if let proc = try? await SummaryRepository(dbPool: model.dbPool).getSummaryData(meetingID: meetingID) {
+                    let s = proc.status.lowercased()
+                    if s == "completed" || s == "failed" || s == "cancelled" {
+                        summaryJSON = proc.result ?? proc.error
+                        break
+                    }
+                }
+            }
+            isGenerating = false
+        }
     }
 }

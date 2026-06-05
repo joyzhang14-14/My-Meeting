@@ -1,0 +1,209 @@
+import Foundation
+import GRDB
+import OSLog
+
+enum SummaryServiceError: Error, Sendable {
+    case emptyTranscript(String)
+    case invalidParam(String)
+    case apiKeyMissing(String)
+    case unsupportedProvider(String)
+    case meetingNotFound
+    case deleteFailed
+    case decodeFailed(String)
+}
+
+/// 空聚合骨架（自由函数：避开 SummaryResponse 内 People/MeetingNotes 属性名遮蔽类型名）。
+func makeEmptySummary() -> SummaryResponse {
+    SummaryResponse(
+        MeetingName: "",
+        People: People(title: "People", blocks: []),
+        SessionSummary: SummarySection(title: "Session Summary", blocks: []),
+        CriticalDeadlines: SummarySection(title: "Critical Deadlines", blocks: []),
+        KeyItemsDecisions: SummarySection(title: "Key Items & Decisions", blocks: []),
+        ImmediateActionItems: SummarySection(title: "Immediate Action Items", blocks: []),
+        NextSteps: SummarySection(title: "Next Steps", blocks: []),
+        MeetingNotes: MeetingNotes(meeting_name: "", sections: []))
+}
+
+/// 摘要处理服务：分块清洗 + provider 分发 + 逐块循环 + 聚合 + 状态机编排。
+actor SummaryService {
+    private let log = Logger(subsystem: AppConstants.bundleID, category: "summary")
+    private let dbPool: DatabasePool
+    private let registry = ProviderRegistry()
+    private var backgroundTasks: [String: Task<Void, Never>] = [:]
+
+    init(dbPool: DatabasePool) { self.dbPool = dbPool }
+
+    /// 触发摘要（后台 Task），返回 meetingID 作 process 标识。
+    @discardableResult
+    func process(meetingID: String, text: String, provider: String, modelName: String,
+                 chunkSize: Int = 5000, overlap: Int = 1000,
+                 customPrompt: String = "Generate a summary of the meeting transcript.") async throws -> String {
+        try await SummaryRepository(dbPool: dbPool).createOrResetProcess(meetingID: meetingID)
+        try await TranscriptChunkRepository(dbPool: dbPool).saveTranscriptData(
+            meetingID: meetingID, text: text, model: provider, modelName: modelName,
+            chunkSize: chunkSize, overlap: overlap)
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            await self.processBackground(meetingID: meetingID, text: text, provider: provider,
+                                         modelName: modelName, chunkSize: chunkSize, overlap: overlap,
+                                         customPrompt: customPrompt)
+        }
+        backgroundTasks[meetingID] = task
+        return meetingID
+    }
+
+    func cancel(meetingID: String) async {
+        backgroundTasks[meetingID]?.cancel()
+        backgroundTasks[meetingID] = nil
+        try? await SummaryRepository(dbPool: dbPool).updateProcessCancelled(meetingID: meetingID)
+    }
+
+    private func processBackground(meetingID: String, text: String, provider: String, modelName: String,
+                                   chunkSize: Int, overlap: Int, customPrompt: String) async {
+        let summaryRepo = SummaryRepository(dbPool: dbPool)
+        let start = Date()
+        do {
+            let (numChunks, allJSON) = try await runChunks(text: text, model: provider, modelName: modelName,
+                                                           chunkSize: chunkSize, overlap: overlap, customPrompt: customPrompt)
+            let final = aggregate(allJSON)
+            if !final.MeetingName.isEmpty {
+                _ = try? await MeetingRepository(dbPool: dbPool).updateMeetingName(id: meetingID, newTitle: final.MeetingName)
+            }
+            if !allJSON.isEmpty {
+                try await summaryRepo.updateProcessCompleted(meetingID: meetingID, result: final,
+                                                            chunkCount: numChunks, processingTime: Date().timeIntervalSince(start))
+            } else {
+                try await summaryRepo.updateProcessFailed(meetingID: meetingID,
+                    error: "Summary generation failed: No chunks were processed successfully. Check logs for specific errors.")
+            }
+        } catch {
+            try? await summaryRepo.updateProcessFailed(meetingID: meetingID, error: "Processing error: \(error)")
+        }
+    }
+
+    private func runChunks(text: String, model: String, modelName: String,
+                           chunkSize: Int, overlap: Int, customPrompt: String) async throws -> (Int, [String]) {
+        // 第一级清洗
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw SummaryServiceError.emptyTranscript("Empty transcript text provided")
+        }
+        guard chunkSize > 0 else { throw SummaryServiceError.invalidParam("chunk_size must be positive") }
+        guard overlap >= 0 else { throw SummaryServiceError.invalidParam("overlap must be non-negative") }
+        var cs = chunkSize, ov = overlap
+        if ov >= cs { ov = cs - 1 }
+        if cs - ov <= 0 { cs = ov + 1 }
+
+        guard let kind = ProviderKind.from(model) else {
+            throw SummaryServiceError.unsupportedProvider("Unsupported model provider: \(model)")
+        }
+        // 云端 key 校验
+        switch kind {
+        case .claude, .groq, .openai, .openrouter, .gemini:
+            let key = try? await SettingsRepository(dbPool: dbPool).getApiKey(provider: model)
+            if (key?.isEmpty ?? true) {
+                let names = ["claude": "Anthropic", "groq": "Groq", "openai": "OpenAI", "openrouter": "OpenRouter", "gemini": "Gemini"]
+                throw SummaryServiceError.apiKeyMissing("\(names[model] ?? model) API key not configured. Please set your API key in the model settings.")
+            }
+        default: break
+        }
+        // Ollama 按模型名覆盖分块
+        if kind == .ollama {
+            let ln = modelName.lowercased()
+            if ln.hasPrefix("phi4") || ln.hasPrefix("llama") { cs = 10000; ov = 1000 } else { cs = 30000; ov = 1000 }
+        }
+        guard let provider = registry.provider(for: kind) else {
+            throw SummaryServiceError.unsupportedProvider("Provider not available: \(model)")
+        }
+
+        let chunks = chunkText(text, chunkSize: cs, overlap: ov)
+        var allJSON: [String] = []
+        let schema = JSONSchema.forSummaryResponse()
+        for c in chunks {
+            do {
+                let messages = [ChatMessage(role: kind == .ollama ? .system : .user,
+                                            content: buildPrompt(chunk: c, customPrompt: customPrompt))]
+                let resp = try await provider.generateNotes(model: modelName, messages: messages, schema: schema)
+                if let d = try? JSONEncoder().encode(resp), let s = String(data: d, encoding: .utf8) { allJSON.append(s) }
+            } catch {
+                log.error("chunk failed: \(error.localizedDescription, privacy: .public)")
+                continue
+            }
+        }
+        return (chunks.count, allJSON)
+    }
+
+    /// 字符级滑动窗口（二次防御，魔法常量 100）。
+    private func chunkText(_ text: String, chunkSize: Int, overlap: Int) -> [String] {
+        var cs = chunkSize, ov = overlap
+        var step = cs - ov
+        if step <= 0 { ov = max(0, cs - 100); step = cs - ov }
+        let chars = Array(text)
+        var out: [String] = []
+        var i = 0
+        while i < chars.count {
+            out.append(String(chars[i..<min(i + cs, chars.count)]))
+            i += step
+        }
+        return out
+    }
+
+    private func buildPrompt(chunk: String, customPrompt: String) -> String {
+        """
+        You are given a chunk of a meeting transcript. Extract information into the required JSON structure. \
+        If a category has no content in this chunk, return an empty list for its 'blocks'. Output ONLY JSON.
+
+        Block.type must be one of: 'text' (paragraph), 'bullet' (list item), 'heading1' (major heading), \
+        'heading2' (minor heading). Block.color is 'gray' (secondary) or '' (default). \
+        People should always be output; each person formatted like "Person Name (Role, Details)".
+
+        Transcript:
+        ---
+        \(chunk)
+        ---
+
+        Capture all action items. The transcript may contain typos; correct them when needed. Context matters.
+
+        Additional context:
+        ---
+        \(customPrompt)
+        ---
+
+        Output ONLY JSON.
+        """
+    }
+
+    /// 聚合（§15.7.2）：顶层同名分区累加 + 镜像进 MeetingNotes.sections（按 title 去重合并）。
+    private func aggregate(_ allJSON: [String]) -> SummaryResponse {
+        var final = makeEmptySummary()
+        for s in allJSON {
+            guard let data = s.data(using: .utf8),
+                  let chunk = try? JSONDecoder().decode(SummaryResponse.self, from: data) else { continue }
+            if !chunk.MeetingName.isEmpty { final.MeetingName = chunk.MeetingName }
+            merge(title: chunk.People.title, blocks: chunk.People.blocks, top: &final.People.blocks, notes: &final.MeetingNotes)
+            merge(title: chunk.SessionSummary.title, blocks: chunk.SessionSummary.blocks, top: &final.SessionSummary.blocks, notes: &final.MeetingNotes)
+            merge(title: chunk.CriticalDeadlines.title, blocks: chunk.CriticalDeadlines.blocks, top: &final.CriticalDeadlines.blocks, notes: &final.MeetingNotes)
+            merge(title: chunk.KeyItemsDecisions.title, blocks: chunk.KeyItemsDecisions.blocks, top: &final.KeyItemsDecisions.blocks, notes: &final.MeetingNotes)
+            merge(title: chunk.ImmediateActionItems.title, blocks: chunk.ImmediateActionItems.blocks, top: &final.ImmediateActionItems.blocks, notes: &final.MeetingNotes)
+            merge(title: chunk.NextSteps.title, blocks: chunk.NextSteps.blocks, top: &final.NextSteps.blocks, notes: &final.MeetingNotes)
+            for sec in chunk.MeetingNotes.sections {
+                if let idx = final.MeetingNotes.sections.firstIndex(where: { $0.title == sec.title }) {
+                    final.MeetingNotes.sections[idx].blocks.append(contentsOf: sec.blocks)
+                } else {
+                    final.MeetingNotes.sections.append(sec)
+                }
+            }
+            if !chunk.MeetingNotes.meeting_name.isEmpty { final.MeetingNotes.meeting_name = chunk.MeetingNotes.meeting_name }
+        }
+        return final
+    }
+
+    private func merge(title: String, blocks: [Block], top: inout [Block], notes: inout MeetingNotes) {
+        top.append(contentsOf: blocks)
+        if let idx = notes.sections.firstIndex(where: { $0.title == title }) {
+            notes.sections[idx].blocks.append(contentsOf: blocks)
+        } else {
+            notes.sections.append(SummarySection(title: title, blocks: blocks))
+        }
+    }
+}

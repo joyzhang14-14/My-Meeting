@@ -12,6 +12,7 @@ final class AppModel {
     let recordingState: RecordingStateModel     // §7/§17
     let transcription: TranscriptionService     // §9-§12
     let recordingManager: RecordingManager      // §7
+    let summary: SummaryService                 // §13-§15
     var languagePreference: String = "auto-translate"  // 2.3.1
 
     // 全局导航
@@ -36,6 +37,7 @@ final class AppModel {
         let ts = TranscriptionService(dbPool: database.dbPool)
         self.transcription = ts
         self.recordingManager = RecordingManager(stateModel: sm, transcription: ts)
+        self.summary = SummaryService(dbPool: database.dbPool)
         AppRuntime.model = self
         startMeetingsObservation()
     }
