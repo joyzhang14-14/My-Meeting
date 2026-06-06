@@ -15,6 +15,27 @@ actor SpeakerIdentificationService {
         try await diarizer.extractEmbedding(samples16k: samples16k)
     }
 
+    /// 被动标注训练：从某会议里指定说话人标签的所有发言提取声纹并存库（同名则更新）。
+    func enrollFromMeeting(meetingID: String, label: String, name: String, dbPool: DatabasePool) async throws {
+        let meta = try await MeetingRepository(dbPool: dbPool).getMeetingMetadata(id: meetingID)
+        guard let audio = findAudio(folderPath: meta?.folderPath) else { return }   // 无音频则跳过
+        let all = try AudioDecoder.decode16kMono(url: audio)
+        let ranges = try await TranscriptRepository(dbPool: dbPool).speakerSegmentTimes(meetingID: meetingID, label: label)
+        guard !ranges.isEmpty else { return }
+        var samples: [Float] = []
+        for r in ranges {
+            let s = max(0, Int(r.start * 16_000)), e = min(all.count, Int(r.end * 16_000))
+            if s < e { samples.append(contentsOf: all[s..<e]) }
+        }
+        guard samples.count >= 16_000 else { return }   // <1s 不够建档
+        let vec = try await diarizer.extractEmbedding(samples16k: samples)
+        let repo = SpeakerRepository(dbPool: dbPool)
+        let existing = try await repo.byName(name)
+        let profile = SpeakerProfile(id: existing?.id ?? "speaker-\(UUID().uuidString)", name: name, vector: vec,
+                                     createdAt: existing?.createdAt ?? ISO8601DateFormatter().string(from: Date()))
+        try await repo.upsert(profile)
+    }
+
     private func findAudio(folderPath: String?) -> URL? {
         guard let folderPath else { return nil }
         let url = URL(fileURLWithPath: folderPath).appendingPathComponent("audio.caf")

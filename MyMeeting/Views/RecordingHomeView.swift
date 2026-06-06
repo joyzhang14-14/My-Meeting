@@ -8,6 +8,7 @@ struct RecordingHomeView: View {
     @State private var meetingName = ""
     @State private var showImporter = false
     @State private var pendingImport: PendingImport?
+    @State private var enrolled: [SpeakerProfile] = []
 
     private var audioTypes: [UTType] {
         BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
@@ -27,10 +28,43 @@ struct RecordingHomeView: View {
             }
         }
         .navigationTitle("New Recording")
+        .task { enrolled = await model.enrolledSpeakers() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
             if case .success(let url) = result { pendingImport = PendingImport(url: url) }
         }
         .sheet(item: $pendingImport) { p in ImportAudioDialog(pending: p) }
+    }
+
+    // MARK: - 语言多选（空=Auto Detect；多选=锁定在这些语言内，不冒第三种）
+
+    private var languageSelector: some View {
+        let concrete = Languages.supported(for: model.transcriptProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
+        let sel = model.selectedLanguages
+        let label = sel.isEmpty ? "Auto Detect"
+            : (sel.count == 1 ? Languages.name(for: sel.first!) : "\(sel.count) languages")
+        return HStack(spacing: 8) {
+            Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
+            Menu {
+                Button { model.setLanguages([]) } label: {
+                    Label("Auto Detect", systemImage: sel.isEmpty ? "checkmark" : "")
+                }
+                if !concrete.isEmpty {
+                    Divider()
+                    ForEach(concrete) { lang in
+                        Button {
+                            var s = sel
+                            if s.contains(lang.code) { s.remove(lang.code) } else { s.insert(lang.code) }
+                            model.setLanguages(s)
+                        } label: {
+                            Label(lang.name, systemImage: sel.contains(lang.code) ? "checkmark" : "")
+                        }
+                    }
+                }
+            } label: {
+                HStack { Text(label); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary) }
+            }
+            Color.clear.frame(width: 16, height: 1)
+        }
     }
 
     // MARK: - 空闲：居中录音卡片
@@ -54,18 +88,29 @@ struct RecordingHomeView: View {
                     TextField("Meeting name (optional)", text: $meetingName)
                         .textFieldStyle(.roundedBorder)
                     DeviceSelectionView()
-                    HStack(spacing: 8) {
-                        Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
-                        Picker("Language", selection: Binding(
-                            get: {
-                                let opts = Languages.supported(for: model.transcriptProvider)
-                                return opts.contains { $0.code == model.languagePreference } ? model.languagePreference : "auto"
-                            },
-                            set: { model.setLanguage($0) })) {
-                            ForEach(Languages.supported(for: model.transcriptProvider)) { Text($0.name).tag($0.code) }
+                    languageSelector
+                    if !enrolled.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Expected attendees (optional · trained voices)").font(.caption).foregroundStyle(.secondary)
+                            FlowLayout(spacing: 6) {
+                                ForEach(enrolled) { s in
+                                    let on = model.expectedSpeakerIDs.contains(s.id)
+                                    Button {
+                                        if on { model.expectedSpeakerIDs.remove(s.id) } else { model.expectedSpeakerIDs.insert(s.id) }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: on ? "checkmark.circle.fill" : "person.crop.circle")
+                                            Text(s.name)
+                                        }
+                                        .font(.caption)
+                                        .padding(.horizontal, 8).padding(.vertical, 3)
+                                        .background((on ? Color.accentColor : Color.secondary).opacity(0.15), in: Capsule())
+                                        .foregroundStyle(on ? Color.accentColor : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
                         }
-                        .labelsHidden()
-                        Color.clear.frame(width: 16, height: 1)
                     }
                 }
 

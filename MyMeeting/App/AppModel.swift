@@ -26,6 +26,7 @@ final class AppModel {
     var retranscribing = false
     var languagePreference: String = UserDefaults.standard.string(forKey: "primaryLanguage") ?? "auto"
     var transcriptProvider: String = ConfigStore.shared.config.transcription.provider   // 当前转录引擎（语言选项据此过滤）
+    var selectedLanguages: Set<String> = Set(ConfigStore.shared.config.transcription.languages)   // 卡片多选语言（空=Auto Detect）
 
     // 导航（in-window）
     enum Route: Equatable { case home, meeting(String), settings }
@@ -37,6 +38,7 @@ final class AppModel {
     var searchResults: [TranscriptSearchResult] = []
     var selectedMic: AudioDevice?       // UI-REC-01；nil=默认
     var selectedSystem: AudioDevice?
+    var expectedSpeakerIDs: Set<String> = []   // 会前选的预期与会者（声纹 id），空=匹配全部已录
 
     // 瞬时状态
     var statusMessage: String?
@@ -227,6 +229,15 @@ final class AppModel {
         UserDefaults.standard.set(lang, forKey: "primaryLanguage")
     }
 
+    /// 卡片多选语言（空=Auto Detect 全自动；≥2 个=锁定在这些语言内，引擎逐段在集合中检测，不冒第三种）。
+    /// 落 config.transcription.languages（WhisperEngine 读取约束），并派生单值给引擎参数（1个=强制，否则 auto）。
+    func setLanguages(_ langs: Set<String>) {
+        selectedLanguages = langs
+        let arr = Array(langs)
+        Task { await ConfigStore.shared.update { $0.transcription.languages = arr } }
+        setLanguage(langs.count == 1 ? langs.first! : "auto")
+    }
+
     /// 切换转录引擎后同步：更新当前 provider，并把不被新引擎支持的语言回落到 auto。
     func setTranscriptProvider(_ provider: String) {
         transcriptProvider = provider
@@ -306,6 +317,10 @@ final class AppModel {
             if let mid = try? await TranscriptRepository(dbPool: dbPool)
                 .saveTranscript(meetingTitle: name, segments: segs, folderPath: folder) {
                 openMeeting(mid)
+                // 会后自动分组：仅在有音频 + 分离模型已下载时（否则留详情页手动）
+                if folder != nil, DiarizationService.isDownloaded {
+                    Task { await identifySpeakers(meetingID: mid) }
+                }
             }
         }
         rs.liveSegments = []
@@ -365,8 +380,9 @@ final class AppModel {
         errorMessage = nil; identifyingSpeakers = true; statusMessage = "Identifying speakers…"
         defer { identifyingSpeakers = false; statusMessage = nil; importProgress = nil }
         do {
+            let expected = expectedSpeakerIDs.isEmpty ? nil : Array(expectedSpeakerIDs)
             let n = try await speakerService.identify(
-                meetingID: meetingID, dbPool: dbPool,
+                meetingID: meetingID, dbPool: dbPool, expectedSpeakerIDs: expected,
                 progress: { pct, msg in Task { @MainActor in self.importProgress = Double(pct) / 100; self.statusMessage = msg } })
             statusMessage = n > 0 ? "Found \(n) speaker(s)" : "No speakers detected"
         } catch {
@@ -377,6 +393,11 @@ final class AppModel {
     /// 重命名某会议的说话人标签（把该说话人所有发言一起改）。
     func renameSpeaker(meetingID: String, from: String, to: String) async {
         try? await TranscriptRepository(dbPool: dbPool).renameSpeakerLabel(meetingID: meetingID, from: from, to: to)
+        // 被动标注训练：从该说话人音频建/更新声纹 → 下次会议自动认出（模型已下载时；后台执行不阻塞）
+        if DiarizationService.isDownloaded {
+            let mid = meetingID, name = to
+            Task { try? await self.speakerService.enrollFromMeeting(meetingID: mid, label: name, name: name, dbPool: self.dbPool) }
+        }
     }
 
     // MARK: - 声纹库（训练 / 建档）

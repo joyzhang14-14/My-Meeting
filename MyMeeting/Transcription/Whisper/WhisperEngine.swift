@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import AVFoundation
 import WhisperKit
 import OSLog
 
@@ -187,13 +188,25 @@ actor WhisperEngine: TranscriptionEngine {
         if rms(samples) < 0.005 { return [] }
         // 预处理：归一化（安静会议提电平）+ 谱减降噪（去键盘/空调底噪）
         let input = AudioPreprocessor.process(samples, filterMusic: false)
+        // 多语言「锁定」：未强制单语言但用户选了 ≥2 种语言 → 在选中集合内逐段检测，
+        // 强制本段最可能的那一种，避免全自动冒出第三种语言（更稳）。空集 = 全自动。
+        var effLang = language
+        if language == nil {
+            let allowed = ConfigStore.snapshot.transcription.languages.filter { $0 != "auto" && $0 != "auto-translate" }
+            // WhisperKit 的 detectLanguage 只接受 audioPath → 多选时写临时 WAV 检测（opt-in，常规单选/自动不走这）
+            if allowed.count >= 2, let url = Self.writeTempWAV16k(input) {
+                let probs = (try? await pipe.detectLanguage(audioPath: url.path))?.langProbs ?? [:]
+                try? FileManager.default.removeItem(at: url)
+                if !probs.isEmpty { effLang = allowed.max { (probs[$0] ?? 0) < (probs[$1] ?? 0) } }
+            }
+        }
         let opts = DecodingOptions(
             task: task == .translate ? .translate : .transcribe,
-            language: language,
+            language: effLang,
             temperature: 0.0,                       // 确定性起步，靠温度回退兜底
             temperatureFallbackCount: 5,            // 温度回退重试，防卡死/重复
             usePrefillPrompt: true,
-            detectLanguage: language == nil,        // 未强制语言时逐段自动检测 → 多语言会议每段按自身语言识别（否则默认英文、非英文段变空白）
+            detectLanguage: effLang == nil,         // 未强制语言时逐段自动检测 → 多语言会议每段按自身语言识别（否则默认英文、非英文段变空白）
             wordTimestamps: true,
             promptTokens: vocabPromptTokens(),      // 自定义词汇偏置
             suppressBlank: true,                    // 抑制纯空白/标点输出
@@ -226,6 +239,19 @@ actor WhisperEngine: TranscriptionEngine {
         let fromLogprob = exp(seg.avgLogprob)
         let conf = fromLogprob * (1 - seg.noSpeechProb)
         return max(0, min(1, conf))
+    }
+
+    /// 把 16k mono 样本写成临时 WAV（仅多语言检测用，detectLanguage 需文件路径）。
+    nonisolated static func writeTempWAV16k(_ samples: [Float]) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lang-\(UUID().uuidString).wav")
+        guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false),
+              let file = try? AVAudioFile(forWriting: url, settings: fmt.settings),
+              let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(samples.count)),
+              let ch = buf.floatChannelData else { return nil }
+        buf.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { ch[0].update(from: $0.baseAddress!, count: samples.count) }
+        do { try file.write(from: buf) } catch { return nil }
+        return url
     }
 
     /// 音频能量（近静音门限用）。

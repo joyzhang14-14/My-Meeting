@@ -131,45 +131,8 @@ struct EngineSettingsTab: View {
                         Text(opt.label).tag(opt.id)
                     }
                 }
-                let concreteLangs = Languages.supported(for: txProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
-                if !concreteLangs.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Languages")
-                            Spacer()
-                            Menu {
-                                ForEach(concreteLangs) { lang in
-                                    Button { toggleLanguage(lang.code) } label: {
-                                        Label(lang.name, systemImage: txLanguages.contains(lang.code) ? "checkmark" : "")
-                                    }
-                                }
-                                if !txLanguages.isEmpty { Divider(); Button("Clear (auto-detect)") { txLanguages = []; applyLanguage() } }
-                            } label: { Label("Add", systemImage: "plus.circle") }
-                            .menuStyle(.borderlessButton).fixedSize()
-                        }
-                        // 选中的语言直接平铺成 chip（不用点开下拉就能看见），点 × 移除
-                        if txLanguages.isEmpty {
-                            Text(txTranslate ? "Auto-detect → translate to English" : "Auto-detect (all languages)")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            FlowLayout(spacing: 6) {
-                                ForEach(txLanguages.sorted(), id: \.self) { code in
-                                    HStack(spacing: 4) {
-                                        Text(Languages.name(for: code)).font(.caption)
-                                        Button { toggleLanguage(code) } label: { Image(systemName: "xmark.circle.fill") }
-                                            .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
-                                    .foregroundStyle(Color.accentColor)
-                                }
-                            }
-                        }
-                    }
-                    Toggle("Translate to English", isOn: $txTranslate)
-                        .disabled(txLanguages.count == 1)
-                        .onChange(of: txTranslate) { _, _ in applyLanguage() }
-                }
+                Text("Language is chosen on the New Recording card (multi-select to lock the meeting's languages).")
+                    .font(.caption).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Custom vocabulary", systemImage: "text.book.closed")
                         .font(.subheadline.weight(.semibold))

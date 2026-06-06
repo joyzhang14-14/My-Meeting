@@ -18,6 +18,17 @@ struct TranscriptRepository: Sendable {
         }
     }
 
+    /// 取某会议里指定说话人标签的所有发言时间区间（被动标注建档用）。
+    func speakerSegmentTimes(meetingID: String, label: String) async throws -> [(start: Double, end: Double)] {
+        try await dbPool.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT COALESCE(audio_start_time, 0) AS s, COALESCE(audio_end_time, 0) AS e
+                FROM transcripts WHERE meeting_id = :mid AND speaker_label = :label ORDER BY s
+                """, arguments: ["mid": meetingID, "label": label])
+                .map { (start: $0["s"], end: $0["e"]) }
+        }
+    }
+
     /// 批量写 speaker_label（id → 标签）。
     func setSpeakerLabels(_ labels: [String: String]) async throws {
         guard !labels.isEmpty else { return }
