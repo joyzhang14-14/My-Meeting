@@ -201,6 +201,52 @@ actor RecordingManager {
         return .idle
     }
 
+    // MARK: - 无头自测：实时管线（跳过麦克风采集，直接喂音频走真实 live 路径）
+
+    private actor TextBox { var t: [String] = []; func add(_ s: String) { t.append(s) }; func all() -> [String] { t } }
+
+    /// 验证「实时」转录链路：把 48k 音频按 100ms 块喂进真实 AudioPipeline（流式 VAD → 引擎），
+    /// 返回转写文本。证明 live 路径（非导入 speechChunks）能出字。
+    func selfTestLivePipeline(samples48k: [Float], language: String?) async -> [String] {
+        activeLanguage = language
+        activeTask = .transcribe
+        do { activeEngine = try await transcription.resolveEngine() }
+        catch { return ["resolveEngine failed: \(error.localizedDescription)"] }
+
+        let (txStream, txCont) = AsyncStream<AudioChunk>.makeStream()
+        let input: AsyncStream<AudioChunk>.Continuation
+        do {
+            input = try await pipelineManager.start(
+                transcriptionContinuation: txCont, targetChunkDurationMs: 0, sampleRate: 48_000,
+                recordingContinuation: nil,
+                micDeviceName: "selftest", micDeviceKind: .unknown,
+                systemDeviceName: "none", systemDeviceKind: .unknown)
+        } catch { return ["pipeline start failed: \(error.localizedDescription)"] }
+
+        let box = TextBox()
+        let consume = Task { [weak self] in
+            for await chunk in txStream {
+                guard let self, let eng = await self.activeEngine else { continue }
+                let lang = await self.activeLanguage
+                if let segs = try? await eng.transcribe(chunk.samples, language: lang, task: .transcribe) {
+                    for s in segs where !s.text.isEmpty { await box.add(s.text) }
+                }
+            }
+        }
+        var i = 0
+        while i < samples48k.count {
+            let end = min(i + 4800, samples48k.count)
+            input.yield(AudioChunk(samples: Array(samples48k[i..<end]), sampleRate: 48_000,
+                                   timestamp: Double(i) / 48_000, chunkID: UInt64(i / 4800), deviceType: .microphone))
+            i = end
+        }
+        input.finish()
+        await pipelineManager.forceFlushAndStop()   // flush VAD 尾段
+        try? await Task.sleep(for: .seconds(20))     // 等引擎逐段转写完
+        consume.cancel()
+        return await box.all()
+    }
+
     // MARK: - 内部
 
     private func startTranscriptionConsume(_ stream: AsyncStream<AudioChunk>) {

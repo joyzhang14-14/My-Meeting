@@ -2,6 +2,7 @@ import SwiftUI
 import Observation
 import GRDB
 import OSLog
+import AVFoundation
 
 /// 根状态聚合（替代原 7 个 React Context）。所有设置/转译/操作均经主窗口，不依赖独立 Settings Scene。
 @MainActor @Observable
@@ -66,6 +67,10 @@ final class AppModel {
 
     /// 启动：请求权限（弹窗）、预热、刷新模型就绪状态。
     func bootstrap() async {
+        if let liveFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_LIVE"] {
+            await runSelfTestLive(file: liveFile)   // 无头验证实时管线
+            return
+        }
         if let testFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_IMPORT"] {
             await runSelfTest(file: testFile)   // 自测跳过权限弹窗（导入不需要）
             return
@@ -129,6 +134,47 @@ final class AppModel {
         print("SELFTEST modelReady=\(transcriptionModelReady)")
         await importAudio(url: URL(fileURLWithPath: file))
         print("SELFTEST done meetings=\(meetings.count) selected=\(selectedMeetingID ?? "nil") error=\(errorMessage ?? "none")")
+    }
+
+    /// 无头自测：验证「实时」转录链路（非导入），env MEETILY_SELFTEST_LIVE 驱动。
+    private func runSelfTestLive(file: String) async {
+        let env = ProcessInfo.processInfo.environment
+        let provider = env["MEETILY_SELFTEST_PROVIDER"] ?? "localWhisper"
+        if let lang = env["MEETILY_SELFTEST_LANGUAGE"] { setLanguage(lang) }
+        let modelId: String
+        switch provider {
+        case "qwen3-asr": modelId = AppConstants.defaultQwenModel
+        case "parakeet": modelId = AppConstants.defaultParakeetModel
+        default: modelId = AppConstants.defaultWhisperModel
+        }
+        try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(provider: provider, model: modelId)
+        if !(await transcription.isModelAvailable()) { print("SELFTEST-LIVE downloading \(modelId)…"); await downloadTranscriptionModel() }
+        await refreshModelReady()
+        guard let samples = Self.decode48kMono(URL(fileURLWithPath: file)) else { print("SELFTEST-LIVE decode failed"); return }
+        print("SELFTEST-LIVE start provider=\(provider) lang=\(languagePreference) samples=\(samples.count)")
+        let lang = resolveTranscriptionLanguage(languagePreference).language
+        let texts = await recordingManager.selfTestLivePipeline(samples48k: samples, language: lang)
+        let report = "provider=\(provider) segs=\(texts.count)\n" + texts.map { "LIVE| \($0)" }.joined(separator: "\n") + "\n"
+        try? report.write(to: URL(fileURLWithPath: "/tmp/mm_live_result.txt"), atomically: true, encoding: .utf8)
+        print("SELFTEST-LIVE done segs=\(texts.count)")
+    }
+
+    /// 解码任意音频文件为 48k 单声道 Float（自测用）。
+    private static func decode48kMono(_ url: URL) -> [Float]? {
+        guard let f = try? AVAudioFile(forReading: url) else { return nil }
+        let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: 1, interleaved: false)!
+        guard let conv = AVAudioConverter(from: f.processingFormat, to: target),
+              let inBuf = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { return nil }
+        do { try f.read(into: inBuf) } catch { return nil }
+        let outCap = AVAudioFrameCount(Double(inBuf.frameLength) * 48_000 / f.processingFormat.sampleRate) + 1024
+        guard let outBuf = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: outCap) else { return nil }
+        var err: NSError?; var done = false
+        conv.convert(to: outBuf, error: &err) { _, status in
+            if done { status.pointee = .noDataNow; return nil }
+            done = true; status.pointee = .haveData; return inBuf
+        }
+        guard err == nil, let ch = outBuf.floatChannelData else { return nil }
+        return Array(UnsafeBufferPointer(start: ch[0], count: Int(outBuf.frameLength)))
     }
 
     func refreshModelReady() async {
