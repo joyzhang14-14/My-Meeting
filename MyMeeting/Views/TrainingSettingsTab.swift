@@ -35,9 +35,16 @@ struct TrainingSettingsTab: View {
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     ForEach(speakers) { s in
+                        let stale = s.model != speakerModel   // 为别的模型训练的 → 维度不符，需重训
                         HStack {
-                            Image(systemName: "person.crop.circle.fill").foregroundStyle(.tint)
-                            Text(s.name)
+                            Image(systemName: "person.crop.circle.fill").foregroundStyle(stale ? Color.secondary : Color.accentColor)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(s.name)
+                                if stale {
+                                    Text("Trained for \(modelLabel(s.model)) — retrain for the current model")
+                                        .font(.caption2).foregroundStyle(.orange)
+                                }
+                            }
                             Spacer()
                             Button { renameTarget = s; renameDraft = s.name } label: { Image(systemName: "pencil") }
                                 .buttonStyle(.borderless).help("Rename")
@@ -47,7 +54,11 @@ struct TrainingSettingsTab: View {
                         }
                     }
                 }
-            } header: { Text("Trained Voices") }
+            } header: {
+                let ready = speakers.filter { $0.model == speakerModel }.count
+                Text(speakers.isEmpty ? "Trained Voices"
+                     : "Trained Voices — \(ready) of \(speakers.count) ready for \(modelLabel(speakerModel))")
+            }
               footer: { Text("Before a meeting, pick who's expected on the recording card; after it ends, speakers are matched to these voices automatically — so you see real names, not “Speaker 1 / 2”.") }
 
             SwiftUI.Section {
@@ -71,6 +82,12 @@ struct TrainingSettingsTab: View {
     }
 
     private func reload() async { speakers = await model.enrolledSpeakers() }
+
+    /// 模型 id → 友好名（列表里标注声纹是为哪个模型训练的）。
+    private func modelLabel(_ id: String) -> String {
+        if id == "fluidaudio" { return "Multilingual (FluidAudio)" }
+        return SpeakerOnnxModel.embeddingOptions.first { $0.id == id }?.label ?? id
+    }
 }
 
 /// Voice training (ported from My-Portrait): name → Start training → read the passage for ~30s → extract.
