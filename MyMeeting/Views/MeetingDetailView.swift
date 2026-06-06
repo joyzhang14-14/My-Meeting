@@ -253,10 +253,23 @@ struct MeetingDetailView: View {
     }
 
     /// 摘要选项（输出语言/简单描述/参会人）—— 放进 ScrollView 内，避免展开时把页面顶上去。
+    /// 自定义折叠头：整行可点展开（非仅小箭头）。
     private var summaryOptions: some View {
-        DisclosureGroup("Summary options", isExpanded: $showSummaryOptions) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.easeInOut(duration: 0.15)) { showSummaryOptions.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(showSummaryOptions ? 90 : 0))
+                    Text("Summary options").font(.subheadline)
+                    Spacer()
+                }
+                .contentShape(Rectangle())   // 整行可点
+            }
+            .buttonStyle(.plain)
+
+            if showSummaryOptions {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
                     Text("Output language").font(.caption).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
                     Picker("", selection: $sumLang) {
                         Text("As spoken").tag("")
@@ -291,8 +304,9 @@ struct MeetingDetailView: View {
                         }
                     }
                 }
+                }
+                .padding(.vertical, 6)
             }
-            .padding(.vertical, 6)
         }
         .font(.subheadline)
     }
