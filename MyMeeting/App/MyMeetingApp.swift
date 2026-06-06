@@ -17,7 +17,7 @@ struct MyMeetingApp: App {
         .windowResizability(.contentSize)
 
         // ② 菜单栏控制（替代 tray）。设置等都在主窗口内。
-        MenuBarExtra("Meetily", systemImage: "waveform") {
+        MenuBarExtra("My Meeting", systemImage: "waveform") {
             MenuBarContent().environment(model)
         }
         .menuBarExtraStyle(.window)

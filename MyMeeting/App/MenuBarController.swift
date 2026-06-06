@@ -7,7 +7,7 @@ struct MenuBarContent: View {
 
     var body: some View {
         let rs = model.recordingState
-        Text("Meetily").font(.headline)
+        Text("My Meeting").font(.headline)
         Divider()
         switch rs.phase {
         case .idle:

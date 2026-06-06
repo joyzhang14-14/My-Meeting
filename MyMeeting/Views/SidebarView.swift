@@ -50,7 +50,7 @@ struct SidebarView: View {
                 }
             }
         }
-        .navigationTitle("Meetily")
+        .navigationTitle("My Meeting")
         .frame(minWidth: 230)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
             if case .success(let url) = result {

@@ -35,23 +35,23 @@ struct AppNotification: Codable, Sendable {
     static func recordingStarted(meetingName: String?) -> AppNotification {
         let body = meetingName.map { "Recording started for meeting: \($0)" }
             ?? "Recording started. Please let participants know you are recording."
-        var n = AppNotification(title: "Meetily", body: body, type: .recordingStarted)
+        var n = AppNotification(title: "My Meeting", body: body, type: .recordingStarted)
         n.priority = .high; n.timeout = .seconds(5); return n
     }
     static func recordingStopped() -> AppNotification {
-        var n = AppNotification(title: "Meetily", body: "Recording has been stopped and saved", type: .recordingStopped)
+        var n = AppNotification(title: "My Meeting", body: "Recording has been stopped and saved", type: .recordingStopped)
         n.timeout = .seconds(3); return n
     }
     static func transcriptionComplete(filePath: String?) -> AppNotification {
-        var n = AppNotification(title: "Meetily", body: "Transcription complete", type: .transcriptionComplete)
+        var n = AppNotification(title: "My Meeting", body: "Transcription complete", type: .transcriptionComplete)
         n.timeout = .seconds(5); return n
     }
     static func systemError(_ error: String) -> AppNotification {
-        var n = AppNotification(title: "Meetily Error", body: error, type: .systemError(error))
+        var n = AppNotification(title: "My Meeting Error", body: error, type: .systemError(error))
         n.priority = .critical; n.timeout = .never; return n
     }
     static func testNotification() -> AppNotification {
-        var n = AppNotification(title: "Meetily", body: "Test notification", type: .test)
+        var n = AppNotification(title: "My Meeting", body: "Test notification", type: .test)
         n.timeout = .seconds(5); return n
     }
 }

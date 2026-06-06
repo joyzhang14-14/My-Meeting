@@ -70,20 +70,31 @@ final class AppModel {
 
     /// 调试自测（env MEETILY_SELFTEST_IMPORT 驱动）：确保模型→导入→记日志。
     private func runSelfTest(file: String) async {
-        let provider = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_PROVIDER"] ?? "parakeet"
-        if let lang = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_LANGUAGE"] { setLanguage(lang) }
-        log.info("SELFTEST start provider=\(provider, privacy: .public) lang=\(self.languagePreference, privacy: .public) file=\(file, privacy: .public)")
-        try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(
-            provider: provider,
-            model: provider == "localWhisper" ? AppConstants.defaultWhisperModel : AppConstants.defaultParakeetModel)
+        let env = ProcessInfo.processInfo.environment
+        let provider = env["MEETILY_SELFTEST_PROVIDER"] ?? "parakeet"
+        if let lang = env["MEETILY_SELFTEST_LANGUAGE"] { setLanguage(lang) }
+        let modelId: String
+        switch provider {
+        case "localWhisper": modelId = AppConstants.defaultWhisperModel
+        case "qwen3-asr": modelId = env["MEETILY_SELFTEST_QWEN_MODEL"] ?? AppConstants.defaultQwenModel
+        default: modelId = AppConstants.defaultParakeetModel
+        }
+        print("SELFTEST start provider=\(provider) lang=\(languagePreference) model=\(modelId)")
+        try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(provider: provider, model: modelId)
         if !(await transcription.isModelAvailable()) {
-            log.info("SELFTEST downloading model…")
-            await downloadTranscriptionModel()
+            print("SELFTEST downloading \(modelId)…")
+            if provider == "qwen3-asr" {
+                try? await transcription.qwen.downloadModel(modelId, progress: { p in
+                    if Int(p * 100) % 10 == 0 { print("SELFTEST qwen download \(Int(p*100))%") }
+                })
+            } else {
+                await downloadTranscriptionModel()
+            }
         }
         await refreshModelReady()
-        log.info("SELFTEST modelReady=\(self.transcriptionModelReady)")
+        print("SELFTEST modelReady=\(transcriptionModelReady)")
         await importAudio(url: URL(fileURLWithPath: file))
-        log.info("SELFTEST done meetings=\(self.meetings.count) selected=\(self.selectedMeetingID ?? "nil", privacy: .public) error=\(self.errorMessage ?? "none", privacy: .public)")
+        print("SELFTEST done meetings=\(meetings.count) selected=\(selectedMeetingID ?? "nil") error=\(errorMessage ?? "none")")
     }
 
     func refreshModelReady() async {
@@ -106,7 +117,7 @@ final class AppModel {
     func startRecording(meetingName: String?) async {
         errorMessage = nil
         guard await PermissionService.requestMicrophone() else {
-            errorMessage = "需要麦克风权限。请在 系统设置 → 隐私与安全性 → 麦克风 中允许 Meetily。"
+            errorMessage = "需要麦克风权限。请在 系统设置 → 隐私与安全性 → 麦克风 中允许 My Meeting。"
             return
         }
         _ = PermissionService.requestScreenRecording()
