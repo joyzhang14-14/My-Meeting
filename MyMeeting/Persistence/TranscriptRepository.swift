@@ -26,6 +26,23 @@ struct TranscriptRepository: Sendable {
         return meetingID
     }
 
+    /// 重转录覆盖写（§8.5.5）：单事务内 DELETE 旧 transcripts + 插入新段。meeting 不动。
+    func replaceTranscripts(meetingID: String, segments: [TranscriptSegment]) async throws {
+        let now = isoNow()
+        try await dbPool.write { db in
+            try db.execute(sql: "DELETE FROM transcripts WHERE meeting_id = :mid", arguments: ["mid": meetingID])
+            for seg in segments {
+                let t = Transcript(id: "transcript-\(UUID().uuidString)",
+                                   meetingId: meetingID,
+                                   transcript: seg.text, timestamp: now,
+                                   summary: nil, actionItems: nil, keyPoints: nil,
+                                   audioStartTime: seg.audioStartTime, audioEndTime: seg.audioEndTime,
+                                   duration: seg.duration, speaker: seg.speaker)
+                try t.insert(db)
+            }
+        }
+    }
+
     /// 录音实时追加单段：直接插一条 transcripts，不新建 meeting。
     func appendTranscript(meetingID: String, transcript: String, timestamp: String,
                           summary: String = "", actionItems: String = "", keyPoints: String = "",

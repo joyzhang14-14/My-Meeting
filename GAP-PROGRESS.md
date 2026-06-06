@@ -16,7 +16,8 @@
 
 ## Wave 3 · 整块功能
 - [x] T-01 云端流式(§12, 3引擎+路由+录音分支+partial/final, 待真实账号实测) / T-08 partial/final
-- [ ] T-02 重转录(§8.5) / T-03+AUD-REC-48K 双路录音
+- [x] T-02 重转录(§8.5 RetranscriptionService+replaceTranscripts+详情页入口)
+- [ ] T-03+AUD-REC-48K 双路录音
 - [ ] SUM-01 完整 MLX(§13) / SUM-08 built-in 分叉 / SUM-02 模板驱动 / SUM-03 分块分叉 / SUM-04 MeetingService
 - [ ] T-04/T-05 Qwen 版本&catalog / T-06/T-07 云端 provider casing / SUM-06 custom-openai / ANALYTICS-POSTHOG
 

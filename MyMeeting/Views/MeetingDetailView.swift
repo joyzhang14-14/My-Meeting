@@ -43,6 +43,18 @@ struct MeetingDetailView: View {
                     .disabled(folderPath == nil)
             }
             ToolbarItem {
+                Menu {
+                    Button("中文") { Task { await model.retranscribe(meetingID: meetingID, language: "zh") } }
+                    Button("English") { Task { await model.retranscribe(meetingID: meetingID, language: "en") } }
+                    Button("Auto-detect") { Task { await model.retranscribe(meetingID: meetingID, language: "auto") } }
+                } label: {
+                    if model.retranscribing { ProgressView().controlSize(.small) }
+                    else { Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath") }
+                }
+                .disabled(folderPath == nil || model.retranscribing)
+                .help(folderPath == nil ? "导入会议无音频文件，不可重转录" : "用当前引擎重新转录")
+            }
+            ToolbarItem {
                 Button(role: .destructive) { showDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
             }
         }

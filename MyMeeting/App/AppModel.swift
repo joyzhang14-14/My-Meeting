@@ -16,6 +16,8 @@ final class AppModel {
     let notifications = NotificationService()
     let analytics = AnalyticsService()
     let importService = AudioImportService()
+    let retranscriptionService = RetranscriptionService()   // §8.5
+    var retranscribing = false
     var languagePreference: String = UserDefaults.standard.string(forKey: "primaryLanguage") ?? "auto"
 
     // 导航（in-window）
@@ -229,6 +231,22 @@ final class AppModel {
             openMeeting(mid)
         } catch {
             errorMessage = "导入失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// 重转录已有会议（§8.5）：用当前 provider + 指定语言对 audio.caf 重转并覆盖。
+    func retranscribe(meetingID: String, language: String) async {
+        guard !retranscribing else { return }
+        errorMessage = nil; retranscribing = true; statusMessage = "重转录中…"
+        defer { retranscribing = false; statusMessage = nil; importProgress = nil }
+        let (lang, task) = resolveTranscriptionLanguage(language)
+        do {
+            let engine = try await transcription.resolveEngine()
+            try await retranscriptionService.start(
+                meetingID: meetingID, dbPool: dbPool, engine: engine, language: lang, task: task,
+                progress: { pct, msg in Task { @MainActor in self.importProgress = Double(pct)/100; self.statusMessage = msg } })
+        } catch {
+            errorMessage = "重转录失败：\(error.localizedDescription)（导入会议无音频文件时不可重转录）"
         }
     }
 
