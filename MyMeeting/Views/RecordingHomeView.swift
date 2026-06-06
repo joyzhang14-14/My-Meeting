@@ -13,6 +13,9 @@ struct RecordingHomeView: View {
             if let status = model.statusMessage {
                 InlineBanner(kind: .info, text: status).padding([.horizontal, .top])
             }
+            if rs.phase == .idle {
+                PermissionWarningBar().padding([.horizontal, .top])
+            }
             if !model.transcriptionModelReady && rs.phase == .idle {
                 modelGate.padding([.horizontal, .top])
             }
