@@ -14,9 +14,7 @@ struct CodexProvider: SummaryProvider {
     static var isInstalled: Bool { binaryPath != nil }
 
     func listModels() async throws -> [LLMModelInfo] {
-        [LLMModelInfo(id: "gpt-5-codex", displayName: "GPT-5 Codex"),
-         LLMModelInfo(id: "gpt-5", displayName: "GPT-5"),
-         LLMModelInfo(id: "o3", displayName: "o3")]
+        ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5.2"].map { LLMModelInfo(id: $0) }
     }
 
     func generateNotes(model: String, messages: [ChatMessage], schema: JSONSchema) async throws -> SummaryResponse {

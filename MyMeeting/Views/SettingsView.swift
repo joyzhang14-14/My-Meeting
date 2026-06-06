@@ -100,6 +100,7 @@ struct EngineSettingsTab: View {
         case "codex": return "Codex (terminal login)"
         case "builtin-ai": return "Built-in AI (local · coming soon)"
         case "claude": return "Anthropic API"
+        case "openai": return "OpenAI"
         default: return p
         }
     }
