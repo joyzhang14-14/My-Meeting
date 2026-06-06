@@ -28,7 +28,7 @@ func makeEmptySummary() -> SummaryResponse {
 /// 摘要处理服务：分块清洗 + provider 分发 + 逐块循环 + 聚合 + 状态机编排。
 actor SummaryService {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "summary")
-    private let dbPool: DatabasePool
+    let dbPool: DatabasePool
     private let registry = ProviderRegistry()
     private var backgroundTasks: [String: Task<Void, Never>] = [:]
 
