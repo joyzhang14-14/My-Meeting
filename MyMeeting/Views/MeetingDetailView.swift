@@ -131,6 +131,10 @@ struct MeetingDetailView: View {
                                 Text(formatTimestamp(t.audioStartTime ?? 0))
                                     .font(.caption.monospacedDigit()).foregroundStyle(player.loaded ? Color.accentColor : .secondary)
                                     .frame(width: 64, alignment: .leading)
+                                if let sp = t.speaker {
+                                    Text(sp == "system" ? "🔊" : "🎤").font(.caption)
+                                        .help(sp == "system" ? "系统音频" : "麦克风")
+                                }
                                 Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                     .foregroundStyle(.primary)
                                 Spacer(minLength: 0)

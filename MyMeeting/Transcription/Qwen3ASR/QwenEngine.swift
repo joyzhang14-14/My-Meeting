@@ -101,6 +101,15 @@ actor QwenEngine: TranscriptionEngine {
         progress(1)
     }
 
+    /// 删除模型缓存（MOD-02）。
+    func deleteModel(_ modelId: String) async throws {
+        if loadedId == modelId { await unloadModel() }
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        var dir = caches.appendingPathComponent("qwen3-speech/models")
+        for part in modelId.split(separator: "/") { dir.appendPathComponent(String(part)) }
+        if FileManager.default.fileExists(atPath: dir.path) { try FileManager.default.removeItem(at: dir) }
+    }
+
     func transcribe(_ samples: [Float], language: String?, task: TranscriptionTask) async throws -> [TranscriptSegment] {
         if model == nil { try await loadModel(currentModelId) }
         guard !samples.isEmpty else { return [] }

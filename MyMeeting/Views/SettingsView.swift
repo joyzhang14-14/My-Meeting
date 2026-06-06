@@ -209,7 +209,7 @@ struct ModelsSettingsTab: View {
                 ProgressView(value: p).frame(width: 90)
             } else if available {
                 Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
-                if kind != .qwen { Button("Delete", role: .destructive) { delete(name, kind: kind) } }
+                Button("Delete", role: .destructive) { delete(name, kind: kind) }
             } else {
                 Button("Download") { download(name, kind: kind) }.buttonStyle(.borderedProminent).controlSize(.small)
             }
@@ -245,7 +245,7 @@ struct ModelsSettingsTab: View {
             switch kind {
             case .whisper: _ = try? await model.transcription.whisper.deleteModel(name)
             case .parakeet: _ = try? await model.transcription.parakeet.deleteModel(name)
-            case .qwen: break
+            case .qwen: try? await model.transcription.qwen.deleteModel(name)
             }
             await refresh()
             await model.refreshModelReady()

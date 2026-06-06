@@ -21,6 +21,6 @@
 
 ## Wave 4 · P2 打磨
 - [ ] UI-REC-02/03/05/06/08/11/12/13/14 录音组件
-- [ ] UI-DETAIL-TABS / UI-SPEAKER-LABEL / ABOUT-01 / ANL-01 / IMP-02 / INFRA-02 Toast / MOD-02 Qwen删除 / NOTIF-01 / UPD-01 / WARN-01
+- [x] UI-SPEAKER-LABEL / MOD-02 Qwen删除 / UPD-01 检查更新   ◻ 余 ABOUT/ANL/IMP-02/INFRA-02/NOTIF-01
 - [ ] T-08 partial/final / T-09 Whisper目录 / SUM-05 Gemini / SUM-07 process缺省 / SUM-09
 - [ ] NOTIF-GATING / NOTIF-SETTINGS-UI /（AUD-LOUDNESS/NOISE 无需动作）

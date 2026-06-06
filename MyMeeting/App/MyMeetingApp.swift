@@ -15,6 +15,12 @@ struct MyMeetingApp: App {
         }
         .defaultSize(width: 1100, height: 700)
         .windowResizability(.contentSize)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { model.updater.checkForUpdates() }
+                    .disabled(!model.updater.canCheckForUpdates)
+            }
+        }
 
         // ② 菜单栏控制（替代 tray）。设置等都在主窗口内。
         MenuBarExtra("My Meeting", systemImage: "waveform") {
