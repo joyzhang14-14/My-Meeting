@@ -65,50 +65,7 @@ struct RecordingHomeView: View {
 
     // MARK: - 语言多选（空=Auto Detect；多选=锁定在这些语言内，不冒第三种）
 
-    private var languageSelector: some View {
-        let concrete = Languages.supported(for: model.transcriptProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
-        let sel = model.selectedLanguages
-        return HStack(spacing: 8) {
-            Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
-            // 选中的语言直接平铺成 chip（始终可见，不必打开下拉），点 × 移除
-            if sel.isEmpty {
-                Text("Auto Detect").font(.caption).foregroundStyle(.secondary)
-            } else {
-                FlowLayout(spacing: 6) {
-                    ForEach(Array(sel.enumerated()), id: \.element) { idx, code in
-                        HStack(spacing: 4) {
-                            if idx == 0, sel.count > 1 { Image(systemName: "star.fill").font(.system(size: 8)) }  // 主语言
-                            Text(Languages.name(for: code)).font(.caption)
-                            Button { model.setLanguages(sel.filter { $0 != code }) } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.plain).font(.caption2)
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.15), in: Capsule())
-                        .foregroundStyle(Color.accentColor)
-                    }
-                }
-            }
-            Spacer(minLength: 4)
-            Menu {
-                Button { model.setLanguages([]) } label: {
-                    Label("Auto Detect", systemImage: sel.isEmpty ? "checkmark" : "")
-                }
-                if !concrete.isEmpty {
-                    Divider()
-                    ForEach(concrete) { lang in
-                        Button {
-                            if sel.contains(lang.code) { model.setLanguages(sel.filter { $0 != lang.code }) }
-                            else { model.setLanguages(sel + [lang.code]) }   // 追加保序，首个=主语言
-                        } label: {
-                            Label(lang.name, systemImage: sel.contains(lang.code) ? "checkmark" : "")
-                        }
-                    }
-                }
-            } label: { Image(systemName: "plus.circle").foregroundStyle(.secondary) }
-            .menuStyle(.borderlessButton).fixedSize()
-            Color.clear.frame(width: 16, height: 1)
-        }
-    }
+    private var languageSelector: some View { LanguageMultiSelect() }
 
     // MARK: - 空闲：居中录音卡片
 
@@ -351,5 +308,53 @@ struct TranscriptRow: View {
         }
         .padding(.vertical, 6).padding(.horizontal, 12)
         .background(.background.secondary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// 多选语言（chip 平铺 + ＋菜单；首个=主语言⭐）。New Recording 卡片与 Re-transcribe 共用。
+/// 空=Auto Detect；多选=锁定在这些语言内不冒第三种（WhisperEngine 读 config.languages）。
+struct LanguageMultiSelect: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let concrete = Languages.supported(for: model.transcriptProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
+        let sel = model.selectedLanguages
+        HStack(spacing: 8) {
+            Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
+            if sel.isEmpty {
+                Text("Auto Detect").font(.caption).foregroundStyle(.secondary)
+            } else {
+                FlowLayout(spacing: 6) {
+                    ForEach(Array(sel.enumerated()), id: \.element) { idx, code in
+                        HStack(spacing: 4) {
+                            if idx == 0, sel.count > 1 { Image(systemName: "star.fill").font(.system(size: 8)) }  // 主语言
+                            Text(Languages.name(for: code)).font(.caption)
+                            Button { model.setLanguages(sel.filter { $0 != code }) } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.plain).font(.caption2)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
+            Menu {
+                Button { model.setLanguages([]) } label: {
+                    Label("Auto Detect", systemImage: sel.isEmpty ? "checkmark" : "")
+                }
+                if !concrete.isEmpty {
+                    Divider()
+                    ForEach(concrete) { lang in
+                        Button {
+                            if sel.contains(lang.code) { model.setLanguages(sel.filter { $0 != lang.code }) }
+                            else { model.setLanguages(sel + [lang.code]) }   // 追加保序，首个=主语言
+                        } label: {
+                            Label(lang.name, systemImage: sel.contains(lang.code) ? "checkmark" : "")
+                        }
+                    }
+                }
+            } label: { Image(systemName: "plus.circle").foregroundStyle(.secondary) }
+            .menuStyle(.borderlessButton).fixedSize()
+        }
     }
 }

@@ -39,8 +39,9 @@ struct MeetingDetailView: View {
     // 说话人重命名
     @State private var renameTarget: String?
     @State private var renameDraft = ""
-    // Re-transcribe：分词器(VAD)选择
+    // Re-transcribe：分词器(VAD)选择 + 选项折叠
     @State private var reVad = ConfigStore.snapshot.transcription.vadMode
+    @State private var showTranscriptOptions = false
 
     var body: some View {
         Group {
@@ -54,28 +55,6 @@ struct MeetingDetailView: View {
                 Button { if let p = folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) } }
                     label: { Label("Open Folder", systemImage: "folder") }
                     .disabled(folderPath == nil)
-            }
-            ToolbarItem {
-                Menu {
-                    Menu("Model") {
-                        Button { setReModel("localWhisper") } label: { Label("Whisper", systemImage: model.transcriptProvider == "localWhisper" ? "checkmark" : "") }
-                        Button { setReModel("qwen3-asr") } label: { Label("Qwen3-ASR (best Chinese)", systemImage: model.transcriptProvider == "qwen3-asr" ? "checkmark" : "") }
-                        Button { setReModel("parakeet") } label: { Label("Parakeet (EN/EU)", systemImage: model.transcriptProvider == "parakeet" ? "checkmark" : "") }
-                    }
-                    Menu("Segmenter") {
-                        Button { setReVad("rms") } label: { Label("Energy (RMS · fast)", systemImage: reVad == "rms" ? "checkmark" : "") }
-                        Button { setReVad("silero") } label: { Label("Silero (filters music)", systemImage: reVad == "silero" ? "checkmark" : "") }
-                    }
-                    Divider()
-                    Button("Re-transcribe · Auto-detect") { Task { await model.retranscribe(meetingID: meetingID, language: "auto") } }
-                    Button("Re-transcribe · Chinese") { Task { await model.retranscribe(meetingID: meetingID, language: "zh") } }
-                    Button("Re-transcribe · English") { Task { await model.retranscribe(meetingID: meetingID, language: "en") } }
-                } label: {
-                    if model.retranscribing { ProgressView().controlSize(.small) }
-                    else { Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath") }
-                }
-                .disabled(folderPath == nil || model.retranscribing)
-                .help(folderPath == nil ? "Imported meeting has no audio file; can't re-transcribe" : "Re-transcribe with the current engine")
             }
             ToolbarItem {
                 Button(role: .destructive) { showDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
@@ -197,11 +176,21 @@ struct MeetingDetailView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(folderPath == nil || model.identifyingSpeakers)
                 .help(folderPath == nil ? "No audio file to analyze" : "Detect who spoke (first run downloads a model, needs internet)")
+                Button {
+                    Task { await model.retranscribe(meetingID: meetingID, language: model.languagePreference) }
+                } label: {
+                    if model.retranscribing { Label("Re-transcribing…", systemImage: "arrow.triangle.2.circlepath") }
+                    else { Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath") }
+                }
+                .controlSize(.small)
+                .disabled(folderPath == nil || model.retranscribing)
+                .help(folderPath == nil ? "Imported meeting has no audio file; can't re-transcribe" : "Re-transcribe with the options below")
                 Button { copyTranscript(d) } label: { Label("Copy Transcript", systemImage: "doc.on.doc") }
                     .controlSize(.small)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
+                    transcriptOptions
                     ForEach(d.transcripts, id: \.id) { t in
                         Button { if player.loaded { player.seek(to: t.audioStartTime ?? 0) } } label: {
                             HStack(alignment: .top, spacing: 10) {
@@ -223,6 +212,51 @@ struct MeetingDetailView: View {
                 }
             }
         }
+    }
+
+    /// 转写选项（重转用）：模型 / 分词器(VAD) / 多选语言（与 New Recording 卡片同组件）。整行可点展开。
+    private var transcriptOptions: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.easeInOut(duration: 0.15)) { showTranscriptOptions.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .rotationEffect(.degrees(showTranscriptOptions ? 90 : 0))
+                    Text("Transcript options").font(.subheadline)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showTranscriptOptions {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Model").font(.caption).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                        Picker("", selection: Binding(get: { model.transcriptProvider }, set: { setReModel($0) })) {
+                            Text("Whisper").tag("localWhisper")
+                            Text("Qwen3-ASR").tag("qwen3-asr")
+                            Text("Parakeet").tag("parakeet")
+                        }.labelsHidden().fixedSize()
+                        Spacer()
+                    }
+                    HStack {
+                        Text("Segmenter").font(.caption).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                        Picker("", selection: Binding(get: { reVad }, set: { setReVad($0) })) {
+                            Text("Energy (RMS)").tag("rms")
+                            Text("Silero").tag("silero")
+                        }.labelsHidden().fixedSize()
+                        Spacer()
+                    }
+                    HStack(alignment: .top) {
+                        Text("Language").font(.caption).foregroundStyle(.secondary).frame(width: 90, alignment: .leading)
+                        LanguageMultiSelect()
+                    }
+                }
+                .padding(.vertical, 8).padding(.horizontal, 10)
+                .background(.background.secondary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .padding(.bottom, 4)
     }
 
     // MARK: - 摘要 tab
