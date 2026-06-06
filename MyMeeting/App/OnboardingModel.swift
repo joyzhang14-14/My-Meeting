@@ -51,9 +51,10 @@ final class OnboardingModel {
 
     /// 完成引导（顺序很关键：先写库后置完成位）。照搬 complete_onboarding。
     func completeOnboarding(model: String, db: DatabasePool) async throws {
-        // 1/2. 先写库（builtin-ai 摘要配置 + parakeet 转写配置）
+        // 1/2. 先写库（摘要配置 + parakeet 转写配置）
+        // SUM-01 止血：默认 provider 不再用尚未实现的 builtin-ai，改 ollama（本地免费）。完整 MLX 见 Wave 3 §13。
         let settings = SettingsRepository(dbPool: db)
-        try await settings.saveModelConfig(provider: "builtin-ai", model: model,
+        try await settings.saveModelConfig(provider: "ollama", model: model,
                                            whisperModel: "large-v3", ollamaEndpoint: nil)
         try await settings.saveTranscriptConfig(provider: "parakeet",
                                                 model: AppConstants.defaultParakeetModel)

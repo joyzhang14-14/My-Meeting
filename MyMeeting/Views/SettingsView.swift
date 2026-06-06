@@ -45,16 +45,22 @@ struct SummarySettingsTab: View {
     @State private var apiKey = ""
     @State private var saved = false
 
-    private let providers = ["claude", "openai", "groq", "openrouter", "ollama", "gemini"]
+    private let providers = ["claude", "openai", "groq", "openrouter", "ollama", "gemini", "builtin-ai"]
 
     var body: some View {
         Form {
             SwiftUI.Section("AI Summary Engine") {
                 Picker("Provider", selection: $provider) {
-                    ForEach(providers, id: \.self) { Text($0).tag($0) }
+                    ForEach(providers, id: \.self) { p in
+                        Text(p == "builtin-ai" ? "Built-in AI (本地·即将支持)" : p).tag(p)
+                    }
+                }
+                if provider == "builtin-ai" {
+                    Text("本地内置 AI（MLX）尚在开发中，暂不可用。请先选择云端（Claude/OpenAI/Groq/OpenRouter/Gemini）或本地 Ollama。")
+                        .font(.caption).foregroundStyle(.orange)
                 }
                 TextField("Model", text: $modelName)
-                if provider != "ollama" {
+                if provider != "ollama" && provider != "builtin-ai" {
                     SecureField("API Key", text: $apiKey)
                 }
             }

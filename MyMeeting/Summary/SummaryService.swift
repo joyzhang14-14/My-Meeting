@@ -97,6 +97,10 @@ actor SummaryService {
         guard let kind = ProviderKind.from(model) else {
             throw SummaryServiceError.unsupportedProvider("Unsupported model provider: \(model)")
         }
+        // 本地内置 AI（MLX）暂未提供 → 清晰可操作的引导错误（SUM-01 止血，完整版见 Wave 3 §13）
+        if kind == .builtinAI {
+            throw SummaryServiceError.unsupportedProvider("本地内置 AI（MLX）尚未提供。请在 设置 → 摘要 选择 Claude / OpenAI / Groq / OpenRouter / Ollama，并填入对应 API Key（Ollama 需本地运行）。")
+        }
         // 云端 key 校验
         switch kind {
         case .claude, .groq, .openai, .openrouter, .gemini:
