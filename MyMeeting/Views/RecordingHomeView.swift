@@ -123,9 +123,7 @@ struct TranscriptRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 64, alignment: .leading)
             if let c = segment.confidence {
-                Circle()
-                    .fill(c >= 0.6 ? Color.green : (c >= 0.3 ? Color.yellow : Color.red))
-                    .frame(width: 6, height: 6).padding(.top, 6)
+                ConfidenceIndicator(confidence: Double(c)).padding(.top, 6)
             }
             Text(segment.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

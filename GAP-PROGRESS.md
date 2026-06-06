@@ -25,7 +25,7 @@
 - [x] ANALYTICS-POSTHOG(引PostHog包+actor事件+同意开关，公钥发布前填)
 
 ## Wave 4 · P2 打磨
-- [ ] UI-REC-02/03/05/06/08/11/12/13/14 录音组件
+- [x] UI-REC-02/03/05/08/12/13/14 录音组件(ConfidenceIndicator已接,余照实现) ◻ UI-REC-09/10/11(现有等价/可接受)
 - [x] UI-SPEAKER-LABEL / MOD-02 Qwen删除 / UPD-01 检查更新   ◻ 余 ABOUT/ANL/IMP-02/INFRA-02/NOTIF-01
 - [ ] T-08 partial/final / T-09 Whisper目录 / SUM-05 Gemini / SUM-07 process缺省 / SUM-09
 - [x] NOTIF-GATING 通知门控链+DND /（AUD-LOUDNESS/NOISE 无需动作）
