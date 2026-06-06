@@ -266,3 +266,26 @@
 ### 已知待改进
 - Whisper 模型 discoverModels 目录名检测（WhisperKit 下载到嵌套目录，与 catalog 短名不一致）——Parakeet(默认)不受影响。
 - 实时录音需用户授予麦克风/屏幕录制权限后实测（import 路径已证明引擎链路）。
+
+---
+
+## §11 Qwen3-ASR（MLX）接入 + 语言可选（用户需求）
+
+### 配置（参考 My-Portrait 实测可用版本，非规格的 soniqo/speech-swift）
+- 依赖：`ivan-digital/qwen3-asr-swift` exactVersion 0.0.19（产品 Qwen3ASR）+ `mlx-swift` from 0.21.3（MLX/MLXNN/MLXFast）。
+- API：`Qwen3ASRModel.fromPretrained(modelId:offlineMode:progressHandler:)` + `transcribe(audio:sampleRate:language:maxTokens:context:)`(同步)。
+- 模型缓存 ~/Library/Caches/qwen3-speech/models/<org>/<repo>/；isOnDisk 查 model.safetensors。
+- QwenEngine(actor, TranscriptionEngine)：MLX.GPU cacheLimit 512MB + 每段后 clearCache（防内存累积）；RMS 静音门限 0.015。
+- 模型：1.7B-8bit(~2.3GB,默认,中文最佳) / 0.6B-4bit(~0.6GB,快)。
+
+### 语言修复（解决"乱码"根因）
+- 原 import/录音写死 `task:.translate`（译英）→ 中文音频被强行翻译/误识 → 乱码。
+- 新增 resolveTranscriptionLanguage：auto→原语转写 / auto-translate→译英 / 具体码(zh/en/...)→该语言转写。
+- 默认语言改 "auto"（不再 translate）；设置→转译 加语言选择器；语言贯通 RecordingManager.start + importService。
+
+### ✅ 实测（同一录音，Qwen 0.6B + 中文 zh）
+- 44 段准确中文，覆盖 0→1331s 全程；中英混说自然（personal/agent/refine/recall/Black Box）。
+- 对比旧 Parakeet+translate 的多语种乱码，质量天差地别。transcript_settings 现为 qwen3-asr/0.6B。
+
+### 其他
+- 标题 Meetily → My Meeting（CFBundleDisplayName/菜单栏/侧栏/通知）。
