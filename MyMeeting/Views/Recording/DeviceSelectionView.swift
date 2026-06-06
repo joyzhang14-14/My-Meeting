@@ -22,6 +22,7 @@ struct DeviceSelectionView: View {
         HStack(spacing: 8) {
             Image(systemName: title == "Microphone" ? "mic.fill" : "speaker.wave.2.fill")
                 .foregroundStyle(.secondary).frame(width: 18)
+            Text(title).foregroundStyle(.secondary).frame(width: 92, alignment: .leading)
             Picker(title, selection: selection) {
                 Text("Default").tag(AudioDevice?.none)
                 ForEach(devices) { d in
