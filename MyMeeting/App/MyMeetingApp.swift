@@ -8,8 +8,8 @@ struct MyMeetingApp: App {
     @State private var configStore = ConfigStore.shared
 
     var body: some Scene {
-        // ① 主窗口
-        WindowGroup(id: "main") {
+        // ① 主窗口（单实例 Window，非 WindowGroup —— 否则菜单栏 openWindow 会每次新开一个窗口）
+        Window("My Meeting", id: "main") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 1100, minHeight: 700)
