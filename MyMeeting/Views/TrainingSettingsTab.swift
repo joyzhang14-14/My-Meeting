@@ -8,9 +8,27 @@ struct TrainingSettingsTab: View {
     @State private var showAdd = false
     @State private var renameTarget: SpeakerProfile?
     @State private var renameDraft = ""
+    @State private var speakerModel = ConfigStore.snapshot.general.speakerModel
 
     var body: some View {
         Form {
+            SwiftUI.Section {
+                Picker("Speaker model", selection: $speakerModel) {
+                    Text("Multilingual (FluidAudio · built-in)").tag("fluidaudio")
+                    ForEach(SpeakerOnnxModel.embeddingOptions) { opt in
+                        Text(opt.label).tag(opt.id)
+                    }
+                }
+                .onChange(of: speakerModel) { _, new in
+                    ConfigStore.shared.update { $0.general.speakerModel = new }
+                }
+                if speakerModel != "fluidaudio" {
+                    Text("ONNX model — download it in Settings → Models before use. Chinese models are far more accurate for Chinese speakers.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } header: { Text("Speaker model") }
+              footer: { Text("Switching the model invalidates existing voice profiles (different fingerprint) — retrain your speakers after changing.") }
+
             SwiftUI.Section {
                 if speakers.isEmpty {
                     Text("No trained voices yet. Add a voice so meetings show real names instead of “Speaker 1 / 2”.")

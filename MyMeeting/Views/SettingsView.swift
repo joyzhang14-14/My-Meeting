@@ -328,6 +328,7 @@ struct ModelsSettingsTab: View {
     enum Kind { case whisper, parakeet, qwen }
     @State private var qwenReady: [String: Bool] = [:]
     @State private var diarizationReady = false
+    @State private var onnxReady: [String: Bool] = [:]   // ONNX 说话人模型 per-choice 就绪
 
     var body: some View {
         Form {
@@ -367,9 +368,42 @@ struct ModelsSettingsTab: View {
                     }
                 }
             }
+            SwiftUI.Section {
+                ForEach(SpeakerOnnxModel.embeddingOptions) { opt in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(opt.label)
+                            Text(opt.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        let key = "onnx-\(opt.id)"
+                        if let p = dl.progress[key] {
+                            HStack(spacing: 6) { ProgressView(value: p).frame(width: 90); Text("\(Int(p*100))%").font(.caption).foregroundStyle(.secondary) }
+                        } else if onnxReady[opt.id] == true {
+                            Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
+                            Button("Delete", role: .destructive) {
+                                Task { await OnnxDiarizationService.deleteModels(choice: opt.id); onnxReady[opt.id] = OnnxDiarizationService.isDownloaded(choice: opt.id) }
+                            }
+                        } else {
+                            Button("Download") { downloadOnnx(opt.id) }.buttonStyle(.borderedProminent).controlSize(.small)
+                        }
+                    }
+                }
+            } header: { Text("Speaker Model (ONNX)") }
+              footer: { Text("Pick which one to use in Settings → Training → Speaker model. Chinese models are far more accurate for Chinese speakers.") }
         }
         .formStyle(.grouped)
         .task { await refresh() }
+    }
+
+    private func downloadOnnx(_ choice: String) {
+        let key = "onnx-\(choice)"; dl.progress[key] = 0
+        let state = dl
+        Task {
+            try? await OnnxDiarizationService.downloadModels(choice: choice, progress: { p in Task { @MainActor in state.progress[key] = p } })
+            dl.progress[key] = nil
+            onnxReady[choice] = OnnxDiarizationService.isDownloaded(choice: choice)
+        }
     }
 
     private func downloadDiarization() {
@@ -418,6 +452,9 @@ struct ModelsSettingsTab: View {
         for m in QwenEngine.catalog { q[m.id] = QwenEngine.isOnDisk(modelId: m.id) }
         qwenReady = q
         diarizationReady = DiarizationService.isDownloaded
+        var o: [String: Bool] = [:]
+        for opt in SpeakerOnnxModel.embeddingOptions { o[opt.id] = OnnxDiarizationService.isDownloaded(choice: opt.id) }
+        onnxReady = o
     }
 
     private func download(_ name: String, kind: Kind) {
