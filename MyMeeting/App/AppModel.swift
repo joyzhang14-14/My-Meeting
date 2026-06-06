@@ -398,8 +398,10 @@ final class AppModel {
     /// 重命名某会议的说话人标签（把该说话人所有发言一起改）。
     func renameSpeaker(meetingID: String, from: String, to: String) async {
         try? await TranscriptRepository(dbPool: dbPool).renameSpeakerLabel(meetingID: meetingID, from: from, to: to)
-        // 被动标注训练：从该说话人音频建/更新声纹 → 下次会议自动认出（模型已下载时；后台执行不阻塞）
-        if DiarizationService.isDownloaded {
+        // 被动标注训练：从该说话人音频建/更新声纹 → 下次会议自动认出（当前模型已下载时；后台执行不阻塞）
+        let m = ConfigStore.snapshot.general.speakerModel
+        let ready = m == "fluidaudio" ? DiarizationService.isDownloaded : OnnxDiarizationService.isDownloaded(choice: m)
+        if ready {
             let mid = meetingID, name = to
             Task { try? await self.speakerService.enrollFromMeeting(meetingID: mid, label: name, name: name, dbPool: self.dbPool) }
         }
