@@ -6,14 +6,13 @@ final class ModelDownloadState {
     var progress: [String: Double] = [:]
 }
 
-/// 设置页（主窗口内，分段切换）。替代独立 Settings Scene。
+/// 设置页：4 个分段 —— Engine（摘要+转写）/ Models / Storage / General。每段用分组卡片包裹。
 struct SettingsPage: View {
     enum Section: String, CaseIterable, Identifiable {
-        case summary = "Summary", transcription = "Transcription", recording = "Recording"
-        case models = "Models", notifications = "Notifications", beta = "Beta", about = "About"
+        case engine = "Engine", models = "Models", storage = "Storage", general = "General"
         var id: String { rawValue }
     }
-    @State private var section: Section = .summary
+    @State private var section: Section = .engine
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,113 +21,67 @@ struct SettingsPage: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 720)
+            .frame(maxWidth: 460)
             .padding(16)
             Divider()
-            ScrollView {
-                Group {
-                    switch section {
-                    case .summary: SummarySettingsTab()
-                    case .transcription: TranscriptionSettingsTab()
-                    case .recording: RecordingSettingsTab()
-                    case .models: ModelsSettingsTab()
-                    case .notifications: NotificationsSettingsTab()
-                    case .beta: BetaSettingsTab()
-                    case .about: AboutTab()
-                    }
-                }
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+            switch section {
+            case .engine: EngineSettingsTab()
+            case .models: ModelsSettingsTab()
+            case .storage: StorageSettingsTab()
+            case .general: GeneralSettingsTab()
             }
         }
         .navigationTitle("Settings")
     }
 }
 
-struct SummarySettingsTab: View {
+/// Engine：摘要 provider/模型/key + 转写 provider/语言/云端 key + 系统音频后端。分组卡片。
+struct EngineSettingsTab: View {
     @Environment(AppModel.self) private var model
-    @State private var provider = "claude"
-    @State private var modelName = "claude-sonnet-4-6"
-    @State private var apiKey = ""
-    @State private var endpoint = ""
-    @State private var saved = false
+    // 摘要
+    @State private var sumProvider = "claude"
+    @State private var sumModel = "claude-sonnet-4-6"
+    @State private var sumKey = ""
+    @State private var sumEndpoint = ""
+    @State private var sumSaved = false
+    // 转写
+    @State private var txProvider = "parakeet"
+    @State private var cloudKey = ""
+    @State private var cloudKeySaved = false
+    // 音频后端
+    @State private var backend = AudioBackendStore.shared.current
 
-    private let providers = ["claude", "openai", "groq", "openrouter", "ollama", "gemini", "custom-openai", "builtin-ai"]
+    private let sumProviders = ["claude", "openai", "groq", "openrouter", "ollama", "gemini", "custom-openai", "builtin-ai"]
+    private let cloudProviders = ["elevenlabs", "assemblyai", "deepgram"]
+    private var isCloudTx: Bool { cloudProviders.contains(txProvider) }
 
     var body: some View {
         Form {
-            SwiftUI.Section("AI Summary Engine") {
-                Picker("Provider", selection: $provider) {
-                    ForEach(providers, id: \.self) { p in
+            SwiftUI.Section("AI Summary") {
+                Picker("Provider", selection: $sumProvider) {
+                    ForEach(sumProviders, id: \.self) { p in
                         Text(p == "builtin-ai" ? "Built-in AI (local · coming soon)" : p).tag(p)
                     }
                 }
-                if provider == "builtin-ai" {
-                    Text("The built-in local AI (MLX) is still in development and not yet available. Please choose a cloud provider (Claude/OpenAI/Groq/OpenRouter/Gemini) or local Ollama for now.")
+                if sumProvider == "builtin-ai" {
+                    Text("The built-in local AI (MLX) is still in development. Please choose a cloud provider or local Ollama for now.")
                         .font(.caption).foregroundStyle(.orange)
                 }
-                if provider == "custom-openai" {
-                    TextField("Endpoint (OpenAI-compatible, e.g. https://host/v1)", text: $endpoint)
+                if sumProvider == "custom-openai" {
+                    TextField("Endpoint (OpenAI-compatible, e.g. https://host/v1)", text: $sumEndpoint)
                 }
-                TextField("Model", text: $modelName)
-                if provider != "ollama" && provider != "builtin-ai" {
-                    SecureField("API Key", text: $apiKey)
+                TextField("Model", text: $sumModel)
+                if sumProvider != "ollama" && sumProvider != "builtin-ai" {
+                    SecureField("API Key", text: $sumKey)
+                }
+                HStack {
+                    Button("Save") { saveSummary() }.buttonStyle(.borderedProminent)
+                    if sumSaved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
                 }
             }
-            SwiftUI.Section {
-                Button("Save") { save() }.buttonStyle(.borderedProminent)
-                if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
-            }
-        }
-        .formStyle(.grouped)
-        .task { await load() }
-        .onChange(of: provider) { _, _ in saved = false }
-    }
 
-    private func load() async {
-        let repo = SettingsRepository(dbPool: model.dbPool)
-        if let cfg = try? await repo.getModelConfig() { provider = cfg.provider; modelName = cfg.model }
-        let k = try? await repo.getApiKey(provider: provider)
-        apiKey = (k ?? nil) ?? ""
-        if provider == "custom-openai", let c = try? await repo.getCustomOpenAIConfig() {
-            endpoint = c.endpoint; apiKey = c.apiKey; if !c.model.isEmpty { modelName = c.model }
-        }
-    }
-
-    private func save() {
-        let p = provider, m = modelName, k = apiKey, ep = endpoint
-        Task {
-            let repo = SettingsRepository(dbPool: model.dbPool)
-            try? await repo.saveModelConfig(provider: p, model: m, whisperModel: "large-v3", ollamaEndpoint: nil)
-            if p == "custom-openai" {
-                try? await repo.saveCustomOpenAIConfig(CustomOpenAIConfig(endpoint: ep, apiKey: k, model: m, maxTokens: nil, temperature: nil, topP: nil))
-            } else if p != "ollama", !k.isEmpty {
-                try? await repo.saveApiKey(provider: p, apiKey: k)
-            }
-            saved = true
-        }
-    }
-}
-
-struct TranscriptionSettingsTab: View {
-    @Environment(AppModel.self) private var model
-    @State private var provider = "parakeet"
-    @State private var language = "auto"
-    @State private var cloudKey = ""
-    @State private var cloudKeySaved = false
-
-    private let cloudProviders = ["elevenlabs", "assemblyai", "deepgram"]
-    private var isCloud: Bool { cloudProviders.contains(provider) }
-
-    private var availableLanguages: [Languages.Lang] {
-        provider == "parakeet" ? Languages.autoOnly : Languages.long
-    }
-
-    var body: some View {
-        Form {
-            SwiftUI.Section("Transcription Engine") {
-                Picker("Provider", selection: $provider) {
+            SwiftUI.Section("Transcription") {
+                Picker("Provider", selection: $txProvider) {
                     Text("Parakeet (FluidAudio, fast, multilingual)").tag("parakeet")
                     Text("Qwen3-ASR (MLX, best for Chinese)").tag("qwen3-asr")
                     Text("Whisper (WhisperKit)").tag("localWhisper")
@@ -138,66 +91,75 @@ struct TranscriptionSettingsTab: View {
                     Text("Deepgram (cloud)").tag("deepgram")
                 }
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
-            }
-            if isCloud {
-                SwiftUI.Section("API Key") {
-                    SecureField("\(provider) API Key", text: $cloudKey)
-                    Button("Save Key") { saveCloudKey() }.buttonStyle(.borderedProminent).controlSize(.small)
-                    if cloudKeySaved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
+                if isCloudTx {
+                    SecureField("\(txProvider) API Key", text: $cloudKey)
+                    HStack {
+                        Button("Save Key") { saveCloudKey() }.buttonStyle(.bordered).controlSize(.small)
+                        if cloudKeySaved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
+                    }
                 }
             }
-            SwiftUI.Section("Language") {
-                Picker("Spoken language", selection: $language) {
-                    ForEach(availableLanguages) { Text($0.name).tag($0.code) }
+
+            SwiftUI.Section("System Audio Backend") {
+                Picker("Backend", selection: $backend) {
+                    ForEach(AudioBackend.available, id: \.self) { Text($0.name).tag($0) }
                 }
-                if provider == "parakeet" {
-                    Text("Parakeet detects the language automatically; to specify a particular language, use Qwen3-ASR or Whisper.")
-                        .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text("Choose the meeting language for best accuracy. \"Auto-detect\" keeps the original language.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                .onChange(of: backend) { _, new in AudioBackendStore.shared.current = new }
+                Text(backend.description).font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .task { await load() }
-        .onChange(of: provider) { _, new in
-            if new == "parakeet", !Languages.autoOnly.contains(where: { $0.code == language }) {
-                language = "auto"   // parakeet 仅支持 auto
-            }
+        .onChange(of: sumProvider) { _, _ in sumSaved = false }
+        .onChange(of: txProvider) { _, new in
             cloudKeySaved = false
-            saveProvider(new)
+            saveTxProvider(new)
             if cloudProviders.contains(new) {
                 Task { cloudKey = ((try? await SettingsRepository(dbPool: model.dbPool).getTranscriptApiKey(provider: new)) ?? nil) ?? "" }
             }
         }
-        .onChange(of: language) { _, new in model.setLanguage(new) }
     }
 
     private var engineHint: String {
-        switch provider {
+        switch txProvider {
         case "qwen3-asr": return "Local MLX/ANE. Strong Chinese / mixed Chinese-English. Needs model download (~2.3 GB)."
         case "localWhisper": return "Local CoreML/ANE, high accuracy, supports translation."
-        case "elevenlabs", "assemblyai", "deepgram": return "Cloud streaming transcription (WebSocket). Requires an API key; pay-as-you-go and needs an internet connection."
+        case "elevenlabs", "assemblyai", "deepgram": return "Cloud streaming (WebSocket). Requires an API key and internet."
         default: return "Local CoreML/ANE, 120-190× realtime, multilingual."
         }
     }
 
     private func load() async {
-        if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getTranscriptConfig() { provider = cfg.provider }
-        language = model.languagePreference
-        if isCloud { cloudKey = ((try? await SettingsRepository(dbPool: model.dbPool).getTranscriptApiKey(provider: provider)) ?? nil) ?? "" }
+        let repo = SettingsRepository(dbPool: model.dbPool)
+        if let cfg = try? await repo.getModelConfig() { sumProvider = cfg.provider; sumModel = cfg.model }
+        sumKey = ((try? await repo.getApiKey(provider: sumProvider)) ?? nil) ?? ""
+        if sumProvider == "custom-openai", let c = try? await repo.getCustomOpenAIConfig() {
+            sumEndpoint = c.endpoint; sumKey = c.apiKey; if !c.model.isEmpty { sumModel = c.model }
+        }
+        if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider }
+        if isCloudTx { cloudKey = ((try? await repo.getTranscriptApiKey(provider: txProvider)) ?? nil) ?? "" }
     }
 
-    private func saveCloudKey() {
-        let p = provider, k = cloudKey
+    private func saveSummary() {
+        let p = sumProvider, m = sumModel, k = sumKey, ep = sumEndpoint
         Task {
-            try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptApiKey(provider: p, apiKey: k)
-            cloudKeySaved = true
+            let repo = SettingsRepository(dbPool: model.dbPool)
+            try? await repo.saveModelConfig(provider: p, model: m, whisperModel: "large-v3", ollamaEndpoint: nil)
+            if p == "custom-openai" {
+                try? await repo.saveCustomOpenAIConfig(CustomOpenAIConfig(endpoint: ep, apiKey: k, model: m, maxTokens: nil, temperature: nil, topP: nil))
+            } else if p != "ollama", !k.isEmpty {
+                try? await repo.saveApiKey(provider: p, apiKey: k)
+            }
+            sumSaved = true
         }
     }
 
-    private func saveProvider(_ provider: String) {
+    private func saveCloudKey() {
+        let p = txProvider, k = cloudKey
+        Task { try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptApiKey(provider: p, apiKey: k); cloudKeySaved = true }
+    }
+
+    private func saveTxProvider(_ provider: String) {
         let m: String
         switch provider {
         case "localWhisper": m = AppConstants.defaultWhisperModel

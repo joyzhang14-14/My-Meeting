@@ -54,6 +54,16 @@ struct RecordingHomeView: View {
                     TextField("Meeting name (optional)", text: $meetingName)
                         .textFieldStyle(.roundedBorder)
                     DeviceSelectionView()
+                    HStack(spacing: 8) {
+                        Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
+                        Picker("Language", selection: Binding(
+                            get: { model.languagePreference },
+                            set: { model.setLanguage($0) })) {
+                            ForEach(Languages.long) { Text($0.name).tag($0.code) }
+                        }
+                        .labelsHidden()
+                        Color.clear.frame(width: 16, height: 1)
+                    }
                 }
 
                 if !model.transcriptionModelReady { modelGate }
