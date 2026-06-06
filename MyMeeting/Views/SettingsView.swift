@@ -98,17 +98,9 @@ struct TranscriptionSettingsTab: View {
     @State private var provider = "parakeet"
     @State private var language = "auto"
 
-    private let languages: [(code: String, label: String)] = [
-        ("auto", "Auto-detect (transcribe original)"),
-        ("zh", "中文"),
-        ("en", "English"),
-        ("ja", "日本語"),
-        ("ko", "한국어"),
-        ("es", "Español"),
-        ("fr", "Français"),
-        ("de", "Deutsch"),
-        ("auto-translate", "Auto-detect → translate to English"),
-    ]
+    private var availableLanguages: [Languages.Lang] {
+        provider == "parakeet" ? Languages.autoOnly : Languages.long
+    }
 
     var body: some View {
         Form {
@@ -122,15 +114,25 @@ struct TranscriptionSettingsTab: View {
             }
             SwiftUI.Section("Language") {
                 Picker("Spoken language", selection: $language) {
-                    ForEach(languages, id: \.code) { Text($0.label).tag($0.code) }
+                    ForEach(availableLanguages) { Text($0.name).tag($0.code) }
                 }
-                Text("Choose the meeting's language for best accuracy. \"Auto-detect\" keeps the original language.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if provider == "parakeet" {
+                    Text("Parakeet 自动检测语言；如需指定具体语言请用 Qwen3-ASR 或 Whisper。")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("选择会议语言以获得最佳准确度。「Auto-detect」保留原始语言。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .formStyle(.grouped)
         .task { await load() }
-        .onChange(of: provider) { _, new in saveProvider(new) }
+        .onChange(of: provider) { _, new in
+            if new == "parakeet", !Languages.autoOnly.contains(where: { $0.code == language }) {
+                language = "auto"   // parakeet 仅支持 auto
+            }
+            saveProvider(new)
+        }
         .onChange(of: language) { _, new in model.setLanguage(new) }
     }
 
