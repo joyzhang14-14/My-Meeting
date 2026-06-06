@@ -63,8 +63,7 @@ actor AnthropicProvider: SummaryProvider {
             throw ProviderError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
         }
         let text = Self.extractText(data)
-        guard let jsonData = text.data(using: .utf8) else { throw ProviderError.decodeFailed("empty") }
-        do { return try JSONDecoder().decode(SummaryResponse.self, from: jsonData) }
+        do { return try LLMJSON.decode(SummaryResponse.self, from: text) }
         catch { throw ProviderError.decodeFailed("\(error)") }
     }
 

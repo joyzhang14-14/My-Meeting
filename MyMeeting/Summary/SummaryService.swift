@@ -154,7 +154,10 @@ actor SummaryService {
             do {
                 let messages = [ChatMessage(role: kind == .ollama ? .system : .user,
                                             content: buildPrompt(chunk: c, customPrompt: customPrompt))]
-                let resp = try await provider.generateNotes(model: effModel, messages: messages, schema: schema)
+                let m = effModel
+                let resp = try await LLMRetry.run {
+                    try await provider.generateNotes(model: m, messages: messages, schema: schema)
+                }
                 if let d = try? JSONEncoder().encode(resp), let s = String(data: d, encoding: .utf8) { allJSON.append(s) }
             } catch {
                 log.error("chunk failed: \(error.localizedDescription, privacy: .public)")

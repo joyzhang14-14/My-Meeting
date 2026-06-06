@@ -155,9 +155,8 @@ actor OllamaProvider: SummaryProvider {
             throw ProviderError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
         }
         struct R: Decodable { let message: M; struct M: Decodable { let content: String } }
-        guard let decoded = try? JSONDecoder().decode(R.self, from: data),
-              let jsonData = decoded.message.content.data(using: .utf8) else { throw ProviderError.decodeFailed("ollama") }
-        do { return try JSONDecoder().decode(SummaryResponse.self, from: jsonData) }
+        guard let decoded = try? JSONDecoder().decode(R.self, from: data) else { throw ProviderError.decodeFailed("ollama") }
+        do { return try LLMJSON.decode(SummaryResponse.self, from: decoded.message.content) }
         catch { throw ProviderError.decodeFailed("\(error)") }
     }
 

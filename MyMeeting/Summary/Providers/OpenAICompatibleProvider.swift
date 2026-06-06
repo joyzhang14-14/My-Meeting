@@ -123,9 +123,10 @@ actor OpenAICompatibleProvider: SummaryProvider {
             throw ProviderError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
         }
         struct R: Decodable { let choices: [C]; struct C: Decodable { let message: M; struct M: Decodable { let content: String } } }
-        guard let decoded = try? JSONDecoder().decode(R.self, from: data), let content = decoded.choices.first?.message.content,
-              let jsonData = content.data(using: .utf8) else { throw ProviderError.decodeFailed("no content") }
-        do { return try JSONDecoder().decode(SummaryResponse.self, from: jsonData) }
+        guard let decoded = try? JSONDecoder().decode(R.self, from: data), let content = decoded.choices.first?.message.content else {
+            throw ProviderError.decodeFailed("no content")
+        }
+        do { return try LLMJSON.decode(SummaryResponse.self, from: content) }
         catch { throw ProviderError.decodeFailed("\(error)") }
     }
 
