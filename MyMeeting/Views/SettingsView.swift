@@ -127,6 +127,7 @@ struct EngineSettingsTab: View {
         }
         .onChange(of: txProvider) { _, new in
             cloudKeySaved = false
+            model.setTranscriptProvider(new)        // 同步引擎给录音卡片的语言过滤 + 回落不支持的语言
             txModel = defaultTranscriptModel(new)   // 触发下方 onChange(txModel) 落库
             if cloudProviders.contains(new) {
                 Task { cloudKey = ((try? await SettingsRepository(dbPool: model.dbPool).getTranscriptApiKey(provider: new)) ?? nil) ?? "" }

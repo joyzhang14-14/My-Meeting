@@ -21,6 +21,7 @@ final class AppModel {
     var showRecovery = false
     var retranscribing = false
     var languagePreference: String = UserDefaults.standard.string(forKey: "primaryLanguage") ?? "auto"
+    var transcriptProvider: String = ConfigStore.shared.config.transcription.provider   // 当前转录引擎（语言选项据此过滤）
 
     // 导航（in-window）
     enum Route: Equatable { case home, meeting(String), settings }
@@ -143,6 +144,14 @@ final class AppModel {
     func setLanguage(_ lang: String) {
         languagePreference = lang
         UserDefaults.standard.set(lang, forKey: "primaryLanguage")
+    }
+
+    /// 切换转录引擎后同步：更新当前 provider，并把不被新引擎支持的语言回落到 auto。
+    func setTranscriptProvider(_ provider: String) {
+        transcriptProvider = provider
+        if !Languages.supported(for: provider).contains(where: { $0.code == languagePreference }) {
+            setLanguage("auto")
+        }
     }
 
     /// FTS5 全文搜索（DATA-FTS-UI / UI-SIDEBAR-SEARCH）。

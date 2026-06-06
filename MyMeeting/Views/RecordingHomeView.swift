@@ -57,9 +57,12 @@ struct RecordingHomeView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
                         Picker("Language", selection: Binding(
-                            get: { model.languagePreference },
+                            get: {
+                                let opts = Languages.supported(for: model.transcriptProvider)
+                                return opts.contains { $0.code == model.languagePreference } ? model.languagePreference : "auto"
+                            },
                             set: { model.setLanguage($0) })) {
-                            ForEach(Languages.long) { Text($0.name).tag($0.code) }
+                            ForEach(Languages.supported(for: model.transcriptProvider)) { Text($0.name).tag($0.code) }
                         }
                         .labelsHidden()
                         Color.clear.frame(width: 16, height: 1)

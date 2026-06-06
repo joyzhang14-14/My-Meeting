@@ -1,35 +1,42 @@
 import Foundation
 
-/// 转录语言列表（§18.7）。auto + auto-translate + Whisper 99 语言。
+/// 转录语言列表（移植自 meeting-minutes 前端 LanguageSelection.tsx）。
+/// 主表统一英文名；按引擎过滤：Parakeet 仅 auto/auto-translate，其它引擎给全表（含中文）。
 enum Languages {
     struct Lang: Identifiable, Sendable { let code: String; let name: String; var id: String { code } }
 
-    /// Parakeet 等仅支持 auto 的引擎用。
+    /// auto + auto-translate（Parakeet 等仅自动检测的引擎用）。
     static let autoOnly: [Lang] = [
-        Lang(code: "auto", name: "Auto-detect (transcribe original)"),
-        Lang(code: "auto-translate", name: "Auto-detect → translate to English"),
+        Lang(code: "auto", name: "Auto Detect (Original Language)"),
+        Lang(code: "auto-translate", name: "Auto Detect (Translate to English)"),
     ]
 
-    /// 完整列表（auto / auto-translate + 99 语言）。
+    /// 完整列表（auto / auto-translate + Whisper 99 语言，英文名，对齐前端）。
     static let long: [Lang] = autoOnly + [
-        ("en","English"),("zh","Chinese"),("de","Deutsch"),("es","Español"),("ru","Русский"),("ko","Korean"),
-        ("fr","Français"),("ja","Japanese"),("pt","Português"),("tr","Türkçe"),("pl","Polski"),("ca","Català"),
-        ("nl","Nederlands"),("ar","العربية"),("sv","Svenska"),("it","Italiano"),("id","Indonesia"),("hi","हिन्दी"),
-        ("fi","Suomi"),("vi","Tiếng Việt"),("he","עברית"),("uk","Українська"),("el","Ελληνικά"),("ms","Melayu"),
-        ("cs","Čeština"),("ro","Română"),("da","Dansk"),("hu","Magyar"),("ta","தமிழ்"),("no","Norsk"),
-        ("th","ไทย"),("ur","اردو"),("hr","Hrvatski"),("bg","Български"),("lt","Lietuvių"),("la","Latina"),
-        ("mi","Māori"),("ml","മലയാളം"),("cy","Cymraeg"),("sk","Slovenčina"),("te","తెలుగు"),("fa","فارسی"),
-        ("lv","Latviešu"),("bn","বাংলা"),("sr","Српски"),("az","Azərbaycan"),("sl","Slovenščina"),("kn","ಕನ್ನಡ"),
-        ("et","Eesti"),("mk","Македонски"),("br","Brezhoneg"),("eu","Euskara"),("is","Íslenska"),("hy","Հայերեն"),
-        ("ne","नेपाली"),("mn","Монгол"),("bs","Bosanski"),("kk","Қазақ"),("sq","Shqip"),("sw","Kiswahili"),
-        ("gl","Galego"),("mr","मराठी"),("pa","ਪੰਜਾਬੀ"),("si","සිංහල"),("km","ខ្មែរ"),("sn","Shona"),
-        ("yo","Yorùbá"),("so","Soomaali"),("af","Afrikaans"),("oc","Occitan"),("ka","ქართული"),("be","Беларуская"),
-        ("tg","Тоҷикӣ"),("sd","سنڌي"),("gu","ગુજરાતી"),("am","አማርኛ"),("yi","ייִדיש"),("lo","ລາວ"),
-        ("uz","Oʻzbek"),("fo","Føroyskt"),("ht","Kreyòl"),("ps","پښتو"),("tk","Türkmen"),("nn","Nynorsk"),
-        ("mt","Malti"),("sa","संस्कृतम्"),("lb","Lëtzebuergesch"),("my","မြန်မာ"),("bo","བོད་སྐད"),("tl","Tagalog"),
-        ("mg","Malagasy"),("as","অসমীয়া"),("tt","Татар"),("haw","ʻŌlelo Hawaiʻi"),("ln","Lingála"),("ha","Hausa"),
-        ("ba","Башҡорт"),("jw","Basa Jawa"),("su","Basa Sunda"),("yue","Cantonese"),
+        ("en","English"),("zh","Chinese"),("de","German"),("es","Spanish"),("ru","Russian"),("ko","Korean"),
+        ("fr","French"),("ja","Japanese"),("pt","Portuguese"),("tr","Turkish"),("pl","Polish"),("ca","Catalan"),
+        ("nl","Dutch"),("ar","Arabic"),("sv","Swedish"),("it","Italian"),("id","Indonesian"),("hi","Hindi"),
+        ("fi","Finnish"),("vi","Vietnamese"),("he","Hebrew"),("uk","Ukrainian"),("el","Greek"),("ms","Malay"),
+        ("cs","Czech"),("ro","Romanian"),("da","Danish"),("hu","Hungarian"),("ta","Tamil"),("no","Norwegian"),
+        ("th","Thai"),("ur","Urdu"),("hr","Croatian"),("bg","Bulgarian"),("lt","Lithuanian"),("la","Latin"),
+        ("mi","Maori"),("ml","Malayalam"),("cy","Welsh"),("sk","Slovak"),("te","Telugu"),("fa","Persian"),
+        ("lv","Latvian"),("bn","Bengali"),("sr","Serbian"),("az","Azerbaijani"),("sl","Slovenian"),("kn","Kannada"),
+        ("et","Estonian"),("mk","Macedonian"),("br","Breton"),("eu","Basque"),("is","Icelandic"),("hy","Armenian"),
+        ("ne","Nepali"),("mn","Mongolian"),("bs","Bosnian"),("kk","Kazakh"),("sq","Albanian"),("sw","Swahili"),
+        ("gl","Galician"),("mr","Marathi"),("pa","Punjabi"),("si","Sinhala"),("km","Khmer"),("sn","Shona"),
+        ("yo","Yoruba"),("so","Somali"),("af","Afrikaans"),("oc","Occitan"),("ka","Georgian"),("be","Belarusian"),
+        ("tg","Tajik"),("sd","Sindhi"),("gu","Gujarati"),("am","Amharic"),("yi","Yiddish"),("lo","Lao"),
+        ("uz","Uzbek"),("fo","Faroese"),("ht","Haitian Creole"),("ps","Pashto"),("tk","Turkmen"),("nn","Norwegian Nynorsk"),
+        ("mt","Maltese"),("sa","Sanskrit"),("lb","Luxembourgish"),("my","Myanmar"),("bo","Tibetan"),("tl","Tagalog"),
+        ("mg","Malagasy"),("as","Assamese"),("tt","Tatar"),("haw","Hawaiian"),("ln","Lingala"),("ha","Hausa"),
+        ("ba","Bashkir"),("jw","Javanese"),("su","Sundanese"),("yue","Cantonese"),
     ].map { Lang(code: $0.0, name: $0.1) }
+
+    /// 按所选转录引擎返回可选语言（UI 语言下拉据此过滤；移植自前端 LanguageSelection 的 provider 过滤）。
+    /// Parakeet 只支持自动检测（无中文等手选）；其它引擎（Qwen/Whisper/云端）给全表（含中文）。
+    static func supported(for provider: String) -> [Lang] {
+        provider == "parakeet" ? autoOnly : long
+    }
 
     static func name(for code: String) -> String {
         long.first { $0.code == code }?.name ?? code
