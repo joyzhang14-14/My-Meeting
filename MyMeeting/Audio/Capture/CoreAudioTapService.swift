@@ -87,7 +87,7 @@ actor CoreAudioTapService: SystemAudioService {
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceNameKey: "meetily-audio-tap",
+            kAudioAggregateDeviceNameKey: "mymeeting-audio-tap",
             kAudioAggregateDeviceMainSubDeviceKey: outUID,
             kAudioAggregateDeviceUIDKey: aggUID,
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: tapUID]],

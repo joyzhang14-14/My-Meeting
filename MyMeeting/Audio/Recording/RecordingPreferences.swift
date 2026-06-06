@@ -24,13 +24,13 @@ struct RecordingPreferences: Codable, Sendable {
                              systemAudioBackend: "screencapturekit")
     }
 
-    /// 默认录音目录 ~/Movies/meetily-recordings。
+    /// 默认录音目录 ~/Movies/My Meeting Recordings。
     static func defaultRecordingsFolder() -> URL {
         let fm = FileManager.default
         let base = fm.urls(for: .moviesDirectory, in: .userDomainMask).first
             ?? fm.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: ".")
-        return base.appendingPathComponent("meetily-recordings", isDirectory: true)
+        return base.appendingPathComponent("My Meeting Recordings", isDirectory: true)
     }
 
     static func ensureRecordingsDirectory(_ url: URL) throws {

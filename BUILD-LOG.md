@@ -352,3 +352,8 @@
 - **SUM-01 / SUM-08 / MOD-04 完整 MLX 本地 AI**：mlx-swift-examples 要 swift-transformers <1.1，
   qwen3-asr-swift(你在用的中文转录) 要 1.3.x，**二者不可共存**。当前保留 Qwen 转录(已验证可用) + builtin-ai 止血。
   选项：①保持现状(Qwen优先,摘要走云端/Ollama) ②换 MLX(放弃 Qwen3-ASR,改 Whisper/Parakeet 转录)。
+
+### 用户决定（MLX vs Qwen 冲突，2026-06-05）
+- **保留 Qwen3-ASR 中文转录**（已验证可用）；摘要走云端/Ollama；builtin-ai 保持止血提示。
+- SUM-01 / SUM-08 / MOD-04 完整 MLX 本地摘要：**按用户决定不追加**（与 Qwen 依赖硬冲突，二选一已选 Qwen）。
+- 至此 74 缺口全部归宿：实现 / 功能等价替代 / 决定不做（MLX）。

@@ -78,7 +78,7 @@ struct ProviderRegistry: Sendable {
                           baseURL: URL(string: "https://api.groq.com/openai/v1")!, keychainAccount: "groq", kind: .groq)
         case .openrouter: return OpenAICompatibleProvider(displayName: "OpenRouter",
                           baseURL: URL(string: "https://openrouter.ai/api/v1")!, keychainAccount: "openrouter",
-                          extraHeaders: ["HTTP-Referer": "https://com.meetily.ai", "X-Title": "My Meeting"], kind: .openrouter)
+                          extraHeaders: ["HTTP-Referer": "https://mymeeting.app", "X-Title": "My Meeting"], kind: .openrouter)
         case .gemini: return OpenAICompatibleProvider(displayName: "Gemini",
                           baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!,
                           keychainAccount: "gemini", kind: .openai)

@@ -94,9 +94,13 @@ enum DatabaseSetup {
         return nil
     }
 
+    /// 默认遗留库检测：指向真 Meetily（com.meetily.ai）的库，仅供「可选导入」。优先 .sqlite，回退 .db。
     static func checkDefaultLegacyDatabase() -> URL? {
-        let url = DatabasePaths.legacyDBURL
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        let fm = FileManager.default
+        for url in [DatabasePaths.legacyMeetilyMainURL, DatabasePaths.legacyMeetilyDBURL] {
+            if fm.fileExists(atPath: url.path) { return url }
+        }
+        return nil
     }
 
     /// Homebrew 遗留库：文件存在且 size>0 才返回。
