@@ -21,7 +21,7 @@
 - [x] T-03+AUD-REC-48K 双路录音(捕获48k+VAD内部降16k喂引擎+录音写48k)
 - [ ] SUM-01 完整 MLX(§13) / SUM-08 built-in 分叉 / SUM-02 模板驱动 / SUM-03 分块分叉 / SUM-04 MeetingService
 - [x] T-04/T-05 Qwen(保留ivan-digital 0.0.19+aufklarer,已验证;模型管理UI在Settings) / T-06/T-07 云端casing / T-09 Whisper目录
-- [ ] SUM-06 custom-openai / ANALYTICS-POSTHOG
+- [x] ANALYTICS-POSTHOG(引PostHog包+actor事件+同意开关，公钥发布前填)
 
 ## Wave 4 · P2 打磨
 - [ ] UI-REC-02/03/05/06/08/11/12/13/14 录音组件

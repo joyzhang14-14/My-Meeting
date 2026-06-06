@@ -31,6 +31,9 @@ packages:
     exactVersion: 0.0.19
   # mlx-swift-examples（MLXLLM/MLXLMCommon）与 qwen3-asr-swift 在 swift-transformers 上硬冲突
   # （examples 要 <1.1，qwen 要 1.3.x），不可共存 → SUM-01 完整 MLX 暂以止血保留，待用户取舍。
+  PostHog:
+    url: https://github.com/PostHog/posthog-ios
+    from: 3.9.0
 
 targets:
   MyMeeting:
@@ -60,6 +63,8 @@ targets:
         product: MLXFast
       - package: qwen3-asr-swift
         product: Qwen3ASR
+      - package: PostHog
+        product: PostHog
       - sdk: libsqlite3.tbd
     configFiles:
       Debug: Support/Signing.xcconfig
