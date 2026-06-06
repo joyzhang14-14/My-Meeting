@@ -51,8 +51,12 @@ actor AudioPipeline {
             while ringBuffer.canMix() {
                 guard let (micWin, sysWin) = ringBuffer.extractWindow() else { break }
                 let mixed = mixer.mixWindow(micWin, sysWin)
+                if processedChunks % 30 == 0 {
+                    log.notice("DIAG alive: mixedRms=\(DSP.rms(mixed)) micRms=\(DSP.rms(micWin)) sysRms=\(DSP.rms(sysWin))")
+                }
                 // 转录路径：VAD 过滤
                 if let segments = try? await vad.process(mixed) {
+                    if !segments.isEmpty { log.notice("DIAG pipeline: VAD produced \(segments.count) segs (mixed rms=\(DSP.rms(mixed)))") }
                     for seg in segments where seg.samples.count >= 800 {
                         transcriptionContinuation.yield(AudioChunk(
                             samples: seg.samples, sampleRate: 16_000,

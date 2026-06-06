@@ -6,7 +6,7 @@ struct ShutdownProgress: Sendable { var stage: String; var message: String; var 
 /// 高层录音编排：聚合状态/捕获/管线/保存器/监控，提供 start/stop/pause/resume。
 actor RecordingManager {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "recording.manager")
-    private static let pipelineSampleRate = 16_000   // 全链路 16k（实时转录已验证；48k 双路待用真重采样器重做）
+    private static let pipelineSampleRate = 48_000   // 采集48k(原生直通,已证可采到声) → VAD内部降16k喂引擎
 
     private let state = RecordingState()
     private let captureService = AudioCaptureService()
@@ -247,8 +247,12 @@ actor RecordingManager {
             await se.push(pcm16: pcm16Data(from: chunk.samples))
             return
         }
-        guard let engine = activeEngine else { return }
-        let segs = (try? await engine.transcribe(chunk.samples, language: activeLanguage, task: activeTask)) ?? []
+        guard let engine = activeEngine else { log.notice("DIAG handleTx: no activeEngine"); return }
+        log.notice("DIAG handleTx: chunk samples=\(chunk.samples.count) sr=\(chunk.sampleRate)")
+        var segs: [TranscriptSegment] = []
+        do { segs = try await engine.transcribe(chunk.samples, language: activeLanguage, task: activeTask) }
+        catch { log.notice("DIAG handleTx: transcribe THREW \(error.localizedDescription, privacy: .public)") }
+        log.notice("DIAG handleTx: transcribe -> \(segs.count) segs")
         for seg in segs {
             seqCounter += 1
             let seq = seqCounter
