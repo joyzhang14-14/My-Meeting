@@ -37,6 +37,9 @@ packages:
   TOMLKit:
     url: https://github.com/LebJe/TOMLKit
     from: 0.6.0
+  onnxruntime:
+    url: https://github.com/microsoft/onnxruntime-swift-package-manager
+    from: 1.24.0
 
 targets:
   MyMeeting:
@@ -70,6 +73,8 @@ targets:
         product: PostHog
       - package: TOMLKit
         product: TOMLKit
+      - package: onnxruntime
+        product: onnxruntime
       - sdk: libsqlite3.tbd
     configFiles:
       Debug: Support/Signing.xcconfig
