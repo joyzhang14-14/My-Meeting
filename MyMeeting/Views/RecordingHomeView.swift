@@ -40,10 +40,26 @@ struct RecordingHomeView: View {
     private var languageSelector: some View {
         let concrete = Languages.supported(for: model.transcriptProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
         let sel = model.selectedLanguages
-        let label = sel.isEmpty ? "Auto Detect"
-            : (sel.count == 1 ? Languages.name(for: sel.first!) : "\(sel.count) languages")
         return HStack(spacing: 8) {
             Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 18)
+            // 选中的语言直接平铺成 chip（始终可见，不必打开下拉），点 × 移除
+            if sel.isEmpty {
+                Text("Auto Detect").font(.caption).foregroundStyle(.secondary)
+            } else {
+                FlowLayout(spacing: 6) {
+                    ForEach(sel.sorted(), id: \.self) { code in
+                        HStack(spacing: 4) {
+                            Text(Languages.name(for: code)).font(.caption)
+                            Button { var s = sel; s.remove(code); model.setLanguages(s) } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.plain).font(.caption2)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+            Spacer(minLength: 4)
             Menu {
                 Button { model.setLanguages([]) } label: {
                     Label("Auto Detect", systemImage: sel.isEmpty ? "checkmark" : "")
@@ -60,9 +76,8 @@ struct RecordingHomeView: View {
                         }
                     }
                 }
-            } label: {
-                HStack { Text(label); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary) }
-            }
+            } label: { Image(systemName: "plus.circle").foregroundStyle(.secondary) }
+            .menuStyle(.borderlessButton).fixedSize()
             Color.clear.frame(width: 16, height: 1)
         }
     }
