@@ -1,4 +1,5 @@
 import Foundation
+import FluidAudio
 import OSLog
 
 struct SpeechSegment: Sendable {
@@ -9,18 +10,22 @@ struct SpeechSegment: Sendable {
 }
 
 /// 连续语音活动检测（对应 vad.rs::ContinuousVadProcessor）。
-/// 当前用 RMS 能量门限兜底 VAD（state machine 完整）；FluidAudio VadManager 待 §10 接入时替换概率源。
+/// 概率源优先 FluidAudio VadManager（Silero CoreML/ANE）；模型未就绪退化为 RMS 能量门限。
 actor VoiceActivityDetector {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "audio.vad")
     private let inputSampleRate: Int
     private let redemptionFrames: Int
     private let vadChunkSize = 512                       // 32ms @ 16kHz
-    // RMS 兜底能量阈值（模型未就绪近似）
-    private let energyEnter: Float = 0.02
-    private let energyExit: Float = 0.01
+    // 概率门限：Silero 用 0.50/0.35；RMS 兜底用 0.02/0.01
+    private let enterThreshold: Float
+    private let exitThreshold: Float
     private let preSpeechPadSamples = 16_000 * 300 / 1000   // 300ms
     private let postSpeechPadSamples = 16_000 * 400 / 1000  // 400ms
     private let minSpeechSamples = 16_000 * 250 / 1000      // 250ms
+
+    // Silero（可选；nil 时走 RMS 兜底）
+    private let vad: VadManager?
+    private var streamState: VadStreamState?
 
     private var buffer: [Float] = []
     private var inSpeech = false
@@ -32,6 +37,34 @@ actor VoiceActivityDetector {
     init(sampleRate: Int, redemptionTimeMs: Int) async throws {
         inputSampleRate = sampleRate
         redemptionFrames = Int(ceil(Double(redemptionTimeMs) / 32.0))
+        let manager = try? await VadManager(config: VadConfig(defaultThreshold: 0.5))
+        vad = manager
+        if let manager {
+            streamState = await manager.makeStreamState()
+            enterThreshold = 0.50
+            exitThreshold = 0.35
+        } else {
+            enterThreshold = 0.02
+            exitThreshold = 0.01
+        }
+    }
+
+    nonisolated var sileroAvailableHint: Bool { true }
+
+    /// 整段语音分割（Silero 直出；供批处理/导入用）。失败返回 nil 由调用方走 RMS。
+    func sileroSegments(_ samples16k: [Float], redemptionTimeMs: Int) async -> [SpeechSegment]? {
+        guard let vad else { return nil }
+        let cfg = VadSegmentationConfig(minSpeechDuration: 0.25,
+                                        minSilenceDuration: max(0.25, Double(redemptionTimeMs) / 1000.0),
+                                        speechPadding: 0.30)
+        guard let segs = try? await vad.segmentSpeech(samples16k, config: cfg) else { return nil }
+        return segs.map { s in
+            let start = max(0, min(s.startSample(sampleRate: 16_000), samples16k.count))
+            let end = max(start, min(s.endSample(sampleRate: 16_000), samples16k.count))
+            return SpeechSegment(samples: Array(samples16k[start..<end]),
+                                 startTimestampMs: s.startTime * 1000, endTimestampMs: s.endTime * 1000,
+                                 confidence: 0.9)
+        }
     }
 
     func process(_ samples: [Float]) async throws -> [SpeechSegment] {
@@ -41,7 +74,7 @@ actor VoiceActivityDetector {
         while buffer.count >= vadChunkSize {
             let chunk = Array(buffer.prefix(vadChunkSize))
             buffer.removeFirst(vadChunkSize)
-            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
+            step(chunk: chunk, p: await probability(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         return segments
@@ -53,16 +86,26 @@ actor VoiceActivityDetector {
             var chunk = buffer
             if chunk.count < vadChunkSize { chunk += [Float](repeating: 0, count: vadChunkSize - chunk.count) }
             buffer.removeAll()
-            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
+            step(chunk: chunk, p: await probability(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         if inSpeech { endSpeech(into: &segments, confidence: 0.8) }
         return segments
     }
 
+    /// 单块语音概率：Silero 优先，失败回退 RMS。
+    private func probability(_ chunk: [Float]) async -> Float {
+        guard let vad, let state = streamState else { return DSP.rms(chunk) }
+        if let r = try? await vad.processStreamingChunk(chunk, state: state) {
+            streamState = r.state
+            return r.probability
+        }
+        return DSP.rms(chunk)
+    }
+
     private func step(chunk: [Float], p: Float, into segments: inout [SpeechSegment]) {
         if !inSpeech {
-            if p >= energyEnter {
+            if p >= enterThreshold {
                 inSpeech = true
                 speechStartSample = max(0, processedSamples - preSpeechPadSamples)
                 currentSpeech = chunk
@@ -70,7 +113,7 @@ actor VoiceActivityDetector {
             }
         } else {
             currentSpeech.append(contentsOf: chunk)
-            if p < energyExit { silenceFrameRun += 1 } else { silenceFrameRun = 0 }
+            if p < exitThreshold { silenceFrameRun += 1 } else { silenceFrameRun = 0 }
             if silenceFrameRun >= redemptionFrames { endSpeech(into: &segments, confidence: 0.9) }
             if currentSpeech.count > 1_000_000 { log.warning("VAD currentSpeech > 1M samples") }
         }
@@ -120,6 +163,11 @@ extension VoiceActivityDetector {
         let largeFileThreshold = 960_000
         let chunkSize = 160_000
         let vad = try await VoiceActivityDetector(sampleRate: 16_000, redemptionTimeMs: redemptionTimeMs)
+        // Silero 直出整段分割（质量优先）；失败回退 RMS 流式
+        if let silero = await vad.sileroSegments(samplesMono16k, redemptionTimeMs: redemptionTimeMs) {
+            _ = progress(100, silero.count)
+            return silero
+        }
         var segments: [SpeechSegment] = []
         if samplesMono16k.count <= largeFileThreshold {
             segments = try await vad.process(samplesMono16k)

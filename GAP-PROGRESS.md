@@ -3,7 +3,7 @@
 ## Wave 1 · P0（6）
 - [x] UI-DETAIL-DELETE — 会议删除
 - [x] UI-DETAIL-OPEN-FOLDER — 打开录音文件夹
-- [ ] AUD-VAD-SILERO — 真 Silero VAD
+- [x] AUD-VAD-SILERO — 真 Silero VAD
 - [ ] ONB-01 — 首启引导 4 步
 - [ ] SUM-01/MOD-04 — MLX 本地 AI（先降级止血，完整版放 Wave 3）
 
