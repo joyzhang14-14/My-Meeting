@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var showImporter = false
+    @State private var deleteTarget: Meeting?
 
     private var audioTypes: [UTType] {
         BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
@@ -47,6 +48,9 @@ struct SidebarView: View {
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(model.selectedMeetingID == m.id ? Color.accentColor.opacity(0.15) : Color.clear)
+                    .contextMenu {
+                        Button(role: .destructive) { deleteTarget = m } label: { Label("Delete", systemImage: "trash") }
+                    }
                 }
             }
         }
@@ -60,6 +64,15 @@ struct SidebarView: View {
                     if ok { url.stopAccessingSecurityScopedResource() }
                 }
             }
+        }
+        .confirmationDialog("删除会议「\(deleteTarget?.title ?? "")」？此操作不可撤销。",
+                            isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
+                            titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                if let id = deleteTarget?.id { Task { await model.deleteMeeting(id) } }
+                deleteTarget = nil
+            }
+            Button("取消", role: .cancel) { deleteTarget = nil }
         }
     }
 

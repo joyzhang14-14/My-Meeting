@@ -9,6 +9,7 @@ struct MeetingDetailView: View {
     @State private var summaryError: String?
     @State private var generating = false
     @State private var pollTask: Task<Void, Never>?
+    @State private var showDeleteConfirm = false
 
     var body: some View {
         Group {
@@ -30,6 +31,15 @@ struct MeetingDetailView: View {
                 }
                 .disabled(generating || (details?.transcripts.isEmpty ?? true))
             }
+            ToolbarItem {
+                Button(role: .destructive) { showDeleteConfirm = true } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+        }
+        .confirmationDialog("删除这场会议？此操作不可撤销。", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button("删除", role: .destructive) { Task { await model.deleteMeeting(meetingID) } }
+            Button("取消", role: .cancel) {}
         }
     }
 

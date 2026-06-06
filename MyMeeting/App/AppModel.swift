@@ -112,6 +112,24 @@ final class AppModel {
         UserDefaults.standard.set(lang, forKey: "primaryLanguage")
     }
 
+    /// 删除会议（ON DELETE CASCADE 自动清 transcripts/summary）；删当前选中则回首页。
+    func deleteMeeting(_ id: String) async {
+        do {
+            _ = try await MeetingRepository(dbPool: dbPool).deleteMeeting(id: id)
+            if selectedMeetingID == id { openHome() }
+        } catch {
+            errorMessage = "删除失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// 改会议标题。
+    func renameMeeting(_ id: String, to newTitle: String) async {
+        let t = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        do { _ = try await MeetingRepository(dbPool: dbPool).updateMeetingTitle(id: id, newTitle: t) }
+        catch { errorMessage = "改名失败：\(error.localizedDescription)" }
+    }
+
     // MARK: - 录音
 
     func startRecording(meetingName: String?) async {
