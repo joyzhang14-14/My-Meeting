@@ -217,6 +217,43 @@ struct MeetingDetailView: View {
 
     @ViewBuilder
     private func summaryTab(_ d: MeetingDetails) -> some View {
+        HStack {
+            if generating {
+                Button(role: .destructive) { Task { await model.summary.cancel(meetingID: meetingID); generating = false } }
+                    label: { Label("Stop", systemImage: "stop.circle") }
+                ProgressView().controlSize(.small)
+                Text("Generating…").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button { Task { await generate() } } label: {
+                    Label(summary == nil ? "Generate Summary" : "Regenerate", systemImage: "sparkles")
+                }.disabled(d.transcripts.isEmpty)
+                if summary != nil, !editingSummary {
+                    Button { copySummary() } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    Button { showExporter = true } label: { Label("Export .md", systemImage: "square.and.arrow.up") }
+                    Button { summaryDraft = summary; editingSummary = true } label: { Label("Edit", systemImage: "pencil") }
+                }
+                if editingSummary {
+                    Button { saveSummaryEdits() } label: { Label("Save", systemImage: "checkmark") }.buttonStyle(.borderedProminent)
+                    Button("Cancel") { editingSummary = false; summaryDraft = nil }
+                }
+            }
+            Spacer()
+        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                summaryOptions
+                if editingSummary, summaryDraft != nil {
+                    SummaryEditorView(summary: Binding(get: { summaryDraft ?? summary! }, set: { summaryDraft = $0 }))
+                } else if let s = summary { SummaryContentView(summary: s) }
+                else if let e = summaryError { InlineBanner(kind: .error, text: e) }
+                else if !generating { InlineBanner(kind: .info, text: "No summary yet.") }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// 摘要选项（输出语言/简单描述/参会人）—— 放进 ScrollView 内，避免展开时把页面顶上去。
+    private var summaryOptions: some View {
         DisclosureGroup("Summary options", isExpanded: $showSummaryOptions) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -258,36 +295,6 @@ struct MeetingDetailView: View {
             .padding(.vertical, 6)
         }
         .font(.subheadline)
-
-        HStack {
-            if generating {
-                Button(role: .destructive) { Task { await model.summary.cancel(meetingID: meetingID); generating = false } }
-                    label: { Label("Stop", systemImage: "stop.circle") }
-                ProgressView().controlSize(.small)
-                Text("Generating…").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Button { Task { await generate() } } label: {
-                    Label(summary == nil ? "Generate Summary" : "Regenerate", systemImage: "sparkles")
-                }.disabled(d.transcripts.isEmpty)
-                if summary != nil, !editingSummary {
-                    Button { copySummary() } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    Button { showExporter = true } label: { Label("Export .md", systemImage: "square.and.arrow.up") }
-                    Button { summaryDraft = summary; editingSummary = true } label: { Label("Edit", systemImage: "pencil") }
-                }
-                if editingSummary {
-                    Button { saveSummaryEdits() } label: { Label("Save", systemImage: "checkmark") }.buttonStyle(.borderedProminent)
-                    Button("Cancel") { editingSummary = false; summaryDraft = nil }
-                }
-            }
-            Spacer()
-        }
-        ScrollView {
-            if editingSummary, summaryDraft != nil {
-                SummaryEditorView(summary: Binding(get: { summaryDraft ?? summary! }, set: { summaryDraft = $0 }))
-            } else if let s = summary { SummaryContentView(summary: s) }
-            else if let e = summaryError { InlineBanner(kind: .error, text: e) }
-            else if !generating { InlineBanner(kind: .info, text: "No summary yet.") }
-        }
     }
 
     private func addParticipant() {
