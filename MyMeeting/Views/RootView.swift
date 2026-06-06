@@ -5,6 +5,25 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        Group {
+            if model.showOnboarding {
+                OnboardingView()
+            } else {
+                mainSplit
+            }
+        }
+        .frame(minWidth: 980, minHeight: 640)
+        .task { await model.bootstrap() }
+        .alert("出错了", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } })) {
+            Button("好") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+
+    private var mainSplit: some View {
         NavigationSplitView {
             SidebarView()
         } detail: {
@@ -17,15 +36,6 @@ struct RootView: View {
                     RecordingHomeView()
                 }
             }
-        }
-        .frame(minWidth: 980, minHeight: 640)
-        .task { await model.bootstrap() }
-        .alert("出错了", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } })) {
-            Button("好") { model.errorMessage = nil }
-        } message: {
-            Text(model.errorMessage ?? "")
         }
     }
 }

@@ -22,6 +22,7 @@ final class AppModel {
     enum Route: Equatable { case home, meeting(String), settings }
     var selectedMeetingID: String?
     var showSettings = false
+    var showOnboarding = false
     var meetings: [Meeting] = []
 
     // 瞬时状态
@@ -60,10 +61,27 @@ final class AppModel {
             return
         }
         await notifications.initialize()
+        // 首启引导：未完成则进引导（引导内处理权限/模型/consent），不在此自动弹权限。
+        let status = await onboarding.statusOrDefault()
+        if !status.completed {
+            showOnboarding = true
+            await refreshModelReady()
+            return
+        }
         await notifications.setConsent(true)
         _ = await notifications.requestAuthorization()
         _ = await PermissionService.requestMicrophone()
         _ = PermissionService.requestScreenRecording()
+        await refreshModelReady()
+        try? await transcription.prewarm()
+    }
+
+    /// 完成首启引导：写默认配置 + 退出引导 + 预热。
+    func finishOnboarding() async {
+        try? await onboarding.completeOnboarding(model: "gemma3:1b", db: dbPool)
+        await notifications.setConsent(true)
+        _ = await notifications.requestAuthorization()
+        showOnboarding = false
         await refreshModelReady()
         try? await transcription.prewarm()
     }
