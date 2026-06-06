@@ -24,13 +24,9 @@ struct RecordingPreferences: Codable, Sendable {
                              systemAudioBackend: "screencapturekit")
     }
 
-    /// 默认录音目录 ~/Movies/My Meeting Recordings。
+    /// 默认录音目录 ~/.mymeeting/recordings（与库/模型同根，仿 My-Portrait 集中存放；用户可在设置里改）。
     static func defaultRecordingsFolder() -> URL {
-        let fm = FileManager.default
-        let base = fm.urls(for: .moviesDirectory, in: .userDomainMask).first
-            ?? fm.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: ".")
-        return base.appendingPathComponent("My Meeting Recordings", isDirectory: true)
+        DatabasePaths.dataRoot.appendingPathComponent("recordings", isDirectory: true)
     }
 
     static func ensureRecordingsDirectory(_ url: URL) throws {
