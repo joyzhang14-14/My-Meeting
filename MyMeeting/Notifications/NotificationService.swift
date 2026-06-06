@@ -96,7 +96,22 @@ actor NotificationService {
     func showRecordingPaused() async { await show(.recordingPaused()) }
     func showRecordingResumed() async { await show(.recordingResumed()) }
     func showTranscriptionComplete(filePath: String?) async { await show(.transcriptionComplete(filePath: filePath)) }
-    func showTestNotification() async { await show(.testNotification()) }
+    /// 发送测试通知（明确意图）：当场请求授权再发，绕过偏好门控。返回结果供 UI 反馈。
+    /// .granted=已发送；.denied=系统未允许（需去系统设置）；.failed=投递失败。
+    enum TestResult: Sendable { case granted, denied, failed }
+    func showTestNotification() async -> TestResult {
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        settings.systemPermissionGranted = granted
+        settings.consentGiven = true
+        try? store.save(settings)
+        guard granted else { return .denied }
+        let content = UNMutableNotificationContent()
+        content.title = "My Meeting"
+        content.body = "测试通知 ✅ Test notification"
+        if settings.notificationSound { content.sound = .default }
+        let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        do { try await center.add(req); return .granted } catch { return .failed }
+    }
     func showSystemError(_ error: String) async { await show(.systemError(error)) }
     func clearNotifications() async {
         center.removeAllDeliveredNotifications(); center.removeAllPendingNotificationRequests()

@@ -47,12 +47,23 @@ struct NotificationsSettingsTab: View {
                 Toggle("Manual Do Not Disturb (suppress non-critical)", isOn: bind(\.manualDndMode))
             }
             SwiftUI.Section {
-                Button("发送测试通知") { Task { await model.notifications.showTestNotification() } }
+                Button("发送测试通知") {
+                    Task {
+                        switch await model.notifications.showTestNotification() {
+                        case .granted: testMsg = "✅ 已发送测试通知"
+                        case .denied: testMsg = "⚠️ 系统未允许通知。请到 系统设置 → 通知 → My Meeting 打开。"
+                        case .failed: testMsg = "✗ 发送失败"
+                        }
+                    }
+                }
+                if let testMsg { Text(testMsg).font(.caption).foregroundStyle(.secondary) }
             }
         }
         .formStyle(.grouped)
         .task { if !loaded { s = await model.notifications.getSettings(); loaded = true } }
     }
+
+    @State private var testMsg: String?
 
     private func bind(_ kp: WritableKeyPath<NotificationSettings, Bool>) -> Binding<Bool> {
         Binding(get: { s[keyPath: kp] }, set: { s[keyPath: kp] = $0; let snap = s; Task { await model.notifications.setSettings(snap) } })
