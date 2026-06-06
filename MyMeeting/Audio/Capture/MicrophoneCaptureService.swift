@@ -3,6 +3,15 @@ import AVFoundation
 import CoreAudio
 import OSLog
 
+/// 临时诊断：直接写 /tmp/mm_capture.log（os_log 在本机读不出）。
+func micDiag(_ s: String) {
+    let line = s + "\n"
+    guard let d = line.data(using: .utf8) else { return }
+    let url = URL(fileURLWithPath: "/tmp/mm_capture.log")
+    if let fh = try? FileHandle(forWritingTo: url) { fh.seekToEndOfFile(); try? fh.write(contentsOf: d); try? fh.close() }
+    else { try? d.write(to: url) }
+}
+
 /// 一次性消费 token（绕开 Swift 6 闭包内 var 捕获）。
 final class ConverterInputState: @unchecked Sendable { var consumed = false }
 
@@ -23,9 +32,13 @@ final class MicTapProcessor: @unchecked Sendable {
         self.continuation = continuation
         self.startUptime = startUptime
         self.converter = AVAudioConverter(from: inputFormat, to: target)
+        micDiag("MicTapProcessor init: converter=\(self.converter == nil ? "NIL!" : "ok") in(sr=\(inputFormat.sampleRate),ch=\(inputFormat.channelCount),fmt=\(inputFormat.commonFormat.rawValue)) target(sr=\(target.sampleRate),ch=\(target.channelCount))")
     }
 
+    private var tapFireCount = 0
     func process(_ buffer: AVAudioPCMBuffer) {
+        tapFireCount += 1
+        if tapFireCount <= 3 { micDiag("process() called #\(tapFireCount): running=\(running) paused=\(paused) converter=\(converter == nil ? "NIL" : "ok")") }
         guard running, !paused, let converter else { return }
         let outCap = AVAudioFrameCount(Double(buffer.frameLength) * 48_000 / buffer.format.sampleRate) + 256
         guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: outCap) else { return }
@@ -36,6 +49,16 @@ final class MicTapProcessor: @unchecked Sendable {
             state.consumed = true
             statusPtr.pointee = .haveData
             return buffer
+        }
+        // DIAG: 输入缓冲电平（tap 是否真的在收麦克风音）
+        if counter < 3 || counter % 100 == 0 {
+            var inRms: Float = 0
+            if let ich = buffer.floatChannelData {
+                let n = Int(buffer.frameLength); var s: Float = 0
+                for i in 0..<n { s += ich[0][i]*ich[0][i] }
+                inRms = n > 0 ? (s/Float(n)).squareRoot() : 0
+            }
+            micDiag("mic tap #\(counter) inFrames=\(buffer.frameLength) inSR=\(buffer.format.sampleRate) inCh=\(buffer.format.channelCount) inRMS=\(inRms) outFrames=\(output.frameLength) status=\(status.rawValue)")
         }
         guard status != .error, error == nil, output.frameLength > 0, let ch = output.floatChannelData else { return }
         let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(output.frameLength)))
@@ -76,6 +99,7 @@ actor MicrophoneCaptureService {
         defer { starting = false }
         boundDevice = device
         let granted = await AVCaptureDevice.requestAccess(for: .audio)
+        micDiag("mic start: permission granted=\(granted) device=\(device?.name ?? "default")")
         guard granted else { log.error("microphone permission denied"); return }
         try configureEngineAndStartTap()
         isRunningFlag = true
@@ -128,10 +152,12 @@ actor MicrophoneCaptureService {
             throw AudioError.streamFailed("tap/engine NSException: \(nsErr.localizedDescription)")
         }
         if let startError {
+            micDiag("mic engine start FAILED: \(startError.localizedDescription)")
             inputNode.removeTap(onBus: 0); tapInstalled = false
             throw startError
         }
         tapInstalled = true
+        micDiag("mic tap installed: inputFormat sr=\(inputFormat.sampleRate) ch=\(inputFormat.channelCount), engine.isRunning=\(engine.isRunning)")
     }
 
     /// 蓝牙输入用 8192 吸收抖动，否则 4096（按实际绑定的设备判断）。
