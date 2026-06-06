@@ -73,11 +73,31 @@ actor QwenEngine: TranscriptionEngine {
         return first.id
     }
 
+    /// 直连 HuggingFace 下载到缓存（绕过会卡住大文件的内置下载器）。
     func downloadModel(_ modelId: String, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        var dir = caches.appendingPathComponent("qwen3-speech/models")
+        for part in modelId.split(separator: "/") { dir.appendPathComponent(String(part)) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let base = "https://huggingface.co/\(modelId)/resolve/main"
         progress(0)
-        _ = try await Qwen3ASRModel.fromPretrained(
-            modelId: modelId, offlineMode: false,
-            progressHandler: { p, _ in progress(p) })
+        // 小文件（index.json 可选）
+        for (f, required) in [("config.json", true), ("merges.txt", true),
+                              ("tokenizer_config.json", true), ("vocab.json", true),
+                              ("model.safetensors.index.json", false)] {
+            guard let url = URL(string: "\(base)/\(f)") else { continue }
+            do {
+                let (data, resp) = try await URLSession.shared.data(from: url)
+                if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                    if required { throw QwenEngineError.modelNotDownloaded("\(modelId) (\(f) HTTP \(http.statusCode))") }
+                    continue
+                }
+                try data.write(to: dir.appendingPathComponent(f))
+            } catch { if required { throw error } }
+        }
+        // 大文件带进度（URLSessionDownloadDelegate，不会卡）
+        guard let big = URL(string: "\(base)/model.safetensors") else { return }
+        try await QwenModelDownloader().download(from: big, to: dir.appendingPathComponent("model.safetensors"), progress: progress)
         progress(1)
     }
 
