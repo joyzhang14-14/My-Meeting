@@ -26,6 +26,8 @@ final class AppModel {
     var meetings: [Meeting] = []
     var searchText = ""
     var searchResults: [TranscriptSearchResult] = []
+    var selectedMic: AudioDevice?       // UI-REC-01；nil=默认
+    var selectedSystem: AudioDevice?
 
     // 瞬时状态
     var statusMessage: String?
@@ -172,7 +174,7 @@ final class AppModel {
         }
         let (lang, task) = resolveTranscriptionLanguage(languagePreference)
         do {
-            try await recordingManager.start(mic: nil, system: nil, meetingName: meetingName, language: lang, task: task)
+            try await recordingManager.start(mic: selectedMic, system: selectedSystem, meetingName: meetingName, language: lang, task: task)
             await notifications.showRecordingStarted(meetingName: meetingName)
             analytics.trackRecordingStarted()
         } catch {

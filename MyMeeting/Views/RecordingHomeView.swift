@@ -9,6 +9,9 @@ struct RecordingHomeView: View {
         let rs = model.recordingState
         VStack(spacing: 0) {
             controlBar(rs)
+            if rs.phase == .idle {
+                DeviceSelectionView().padding(.horizontal, 16).padding(.bottom, 8)
+            }
             Divider()
             if let status = model.statusMessage {
                 InlineBanner(kind: .info, text: status).padding([.horizontal, .top])

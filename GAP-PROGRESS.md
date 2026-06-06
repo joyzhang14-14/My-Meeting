@@ -10,7 +10,7 @@
 ## Wave 2 · P1 UI 接线
 - [x] UI-AUDIO-PLAYBACK / UI-DETAIL-EDITABLE-TITLE / UI-DETAIL-EXPORT-COPY / UI-NOTES-TAB / UI-DETAIL-TABS / UI-SUMMARY-REGEN-CANCEL
 - [x] UI-SIDEBAR-RENAME-MENU / UI-SIDEBAR-SEARCH(DATA-FTS-UI)
-- [x] UI-REC-07 权限警告(+WARN-01)   ◻ 余 UI-REC-01 设备/04 语言/09 虚拟化/10 去重
+- [x] UI-REC-07 权限警告(WARN-01) / UI-REC-04 语言 / UI-REC-01 设备选择   ◻ 余 UI-REC-09 虚拟化/10 去重
 - [ ] SET-01 五Tab / SET-02 摘要provider配置 / MOD-01 模型管理五态 / MOD-03 云端key / PREF-01 / REC-01 / REC-02 崩溃恢复
 - [ ] BETA-01 / DBIMP-01 / IMP-01 / INFRA-01 ConfigModel
 
