@@ -21,7 +21,7 @@ actor DeepgramStreamingEngine: StreamingTranscriptionEngine {
 
     func connect(config: StreamingConfig) async throws {
         state = .connecting
-        var comps = URLComponents(string: "wss://api.deepgram.com/v1/listen")!
+        var comps = URLComponents(string: config.overrideURL?.absoluteString ?? "wss://api.deepgram.com/v1/listen")!
         var q: [URLQueryItem] = [
             .init(name: "encoding", value: "linear16"), .init(name: "sample_rate", value: "16000"),
             .init(name: "channels", value: "1"), .init(name: "interim_results", value: "true"),

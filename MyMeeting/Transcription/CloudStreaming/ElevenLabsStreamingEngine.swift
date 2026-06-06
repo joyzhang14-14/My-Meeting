@@ -19,13 +19,13 @@ actor ElevenLabsStreamingEngine: StreamingTranscriptionEngine {
 
     func connect(config: StreamingConfig) async throws {
         state = .connecting
-        var comps = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")!
+        var comps = URLComponents(string: config.overrideURL?.absoluteString ?? "wss://api.elevenlabs.io/v1/speech-to-text/realtime")!
         var q: [URLQueryItem] = [
-            .init(name: "model_id", value: "scribe_v1"),
+            .init(name: "model_id", value: "scribe_v2_realtime"),   // scribe_v1 非实时模型，会被拒
             .init(name: "audio_format", value: "pcm_16000"),
             .init(name: "include_timestamps", value: "true"),
         ]
-        if let lang = config.language, lang != "auto", lang != "auto-translate" { q.append(.init(name: "language", value: lang)) }
+        if let lang = config.language, lang != "auto", lang != "auto-translate" { q.append(.init(name: "language_code", value: lang)) }
         comps.queryItems = q
         var req = URLRequest(url: comps.url!)
         req.setValue(config.apiKey, forHTTPHeaderField: "xi-api-key")
@@ -38,7 +38,7 @@ actor ElevenLabsStreamingEngine: StreamingTranscriptionEngine {
 
     func push(pcm16: Data) async {
         pushedBytes += pcm16.count
-        let json: [String: Any] = ["audio_base_64": pcm16.base64EncodedString(), "sample_rate": 16000]
+        let json: [String: Any] = ["message_type": "input_audio_chunk", "audio_base_64": pcm16.base64EncodedString(), "commit": false, "sample_rate": 16000]
         if let d = try? JSONSerialization.data(withJSONObject: json), let s = String(data: d, encoding: .utf8) {
             try? await task?.send(.string(s))
         }
@@ -46,7 +46,7 @@ actor ElevenLabsStreamingEngine: StreamingTranscriptionEngine {
     }
 
     func flush() async {
-        let json: [String: Any] = ["audio_base_64": "", "sample_rate": 16000, "commit": true]
+        let json: [String: Any] = ["message_type": "input_audio_chunk", "audio_base_64": "", "commit": true, "sample_rate": 16000]
         if let d = try? JSONSerialization.data(withJSONObject: json), let s = String(data: d, encoding: .utf8) {
             try? await task?.send(.string(s))
         }
@@ -76,8 +76,8 @@ actor ElevenLabsStreamingEngine: StreamingTranscriptionEngine {
     private func handle(_ s: String) {
         guard let data = s.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = obj["type"] as? String else { return }
-        let text = (obj["text"] as? String) ?? (obj["transcript"] as? String) ?? ""
+              let type = obj["message_type"] as? String else { return }   // 判别字段是 message_type 非 type
+        let text = (obj["text"] as? String) ?? ""
         guard !text.isEmpty else { return }
         let words = obj["words"] as? [[String: Any]]
         let start = (words?.first?["start"] as? Double) ?? Double(pushedBytes) / 2 / 16000

@@ -19,8 +19,9 @@ actor AssemblyAIStreamingEngine: StreamingTranscriptionEngine {
 
     func connect(config: StreamingConfig) async throws {
         state = .connecting
-        let base = (config.region == "eu") ? "wss://streaming.eu.assemblyai.com/v3/ws"
-                                           : "wss://streaming.assemblyai.com/v3/ws"
+        let base = config.overrideURL?.absoluteString
+            ?? ((config.region == "eu") ? "wss://streaming.eu.assemblyai.com/v3/ws"
+                                        : "wss://streaming.assemblyai.com/v3/ws")
         var comps = URLComponents(string: base)!
         comps.queryItems = [
             .init(name: "sample_rate", value: "16000"),

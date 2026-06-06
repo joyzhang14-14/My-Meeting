@@ -4,6 +4,9 @@ import GRDB
 import OSLog
 import AVFoundation
 
+/// 云端自测用线程安全收集器。
+actor CloudCollector { private var t: [String] = []; func add(_ s: String) { t.append(s) }; func all() -> [String] { t } }
+
 /// 根状态聚合（替代原 7 个 React Context）。所有设置/转译/操作均经主窗口，不依赖独立 Settings Scene。
 @MainActor @Observable
 final class AppModel {
@@ -69,6 +72,10 @@ final class AppModel {
     func bootstrap() async {
         if let liveFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_LIVE"] {
             await runSelfTestLive(file: liveFile)   // 无头验证实时管线
+            return
+        }
+        if let cloud = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_CLOUD"] {
+            await runSelfTestCloud(provider: cloud)  // 无头验证云端流式链路(指向本地 mock)
             return
         }
         if let testFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_IMPORT"] {
@@ -157,6 +164,33 @@ final class AppModel {
         let report = "provider=\(provider) segs=\(texts.count)\n" + texts.map { "LIVE| \($0)" }.joined(separator: "\n") + "\n"
         try? report.write(to: URL(fileURLWithPath: "/tmp/mm_live_result.txt"), atomically: true, encoding: .utf8)
         print("SELFTEST-LIVE done segs=\(texts.count)")
+    }
+
+    /// 无头自测：验证云端流式链路（连接→发PCM→收响应→解析→出段），指向本地 mock WS（env MEETILY_SELFTEST_CLOUD）。
+    private func runSelfTestCloud(provider: String) async {
+        let urlStr = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_CLOUD_URL"] ?? "ws://127.0.0.1:8765"
+        let cfg = StreamingConfig(apiKey: "test-key", language: nil, region: nil, overrideURL: URL(string: urlStr))
+        let engine: any StreamingTranscriptionEngine
+        switch provider {
+        case "assemblyai": engine = AssemblyAIStreamingEngine()
+        case "elevenlabs": engine = ElevenLabsStreamingEngine()
+        default: engine = DeepgramStreamingEngine()
+        }
+        let box = CloudCollector()
+        let stream = engine.segments
+        let collect = Task { for await s in stream { await box.add("\(s.kind.rawValue):\(s.text)") } }
+        do { try await engine.connect(config: cfg) }
+        catch { try? "connect failed: \(error.localizedDescription)".write(toFile: "/tmp/mm_cloud_result.txt", atomically: true, encoding: .utf8); return }
+        let pcm = pcm16Data(from: [Float](repeating: 0.05, count: 1600))
+        for _ in 0..<6 { await engine.push(pcm16: pcm); try? await Task.sleep(for: .milliseconds(60)) }
+        await engine.flush()
+        try? await Task.sleep(for: .seconds(3))
+        await engine.finish()
+        collect.cancel()
+        let got = await box.all()
+        let report = "provider=\(provider) segs=\(got.count)\n" + got.joined(separator: "\n") + "\n"
+        try? report.write(toFile: "/tmp/mm_cloud_result.txt", atomically: true, encoding: .utf8)
+        print("SELFTEST-CLOUD done segs=\(got.count)")
     }
 
     /// 解码任意音频文件为 48k 单声道 Float（自测用）。

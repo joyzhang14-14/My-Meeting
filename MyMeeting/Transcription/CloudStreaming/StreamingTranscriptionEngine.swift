@@ -32,6 +32,7 @@ struct StreamingConfig: Sendable {
     var sampleRate: Int = 16_000
     var enableDiarization: Bool = false
     var maxSpeakers: Int?
+    var overrideURL: URL? = nil   // 仅自测：把 wss 端点指向本地 mock 验证链路（生产为 nil）
 }
 
 /// 云端流式引擎统一协议（actor）。三家：elevenlabs/assemblyai/deepgram。
