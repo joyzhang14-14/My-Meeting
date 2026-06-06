@@ -120,8 +120,9 @@ actor QwenEngine: TranscriptionEngine {
         let lang = (language == "auto" || language == "auto-translate") ? nil : language
         let vocab = ConfigStore.snapshot.transcription.customVocabulary.trimmingCharacters(in: .whitespacesAndNewlines)
         let context = vocab.isEmpty ? nil : vocab        // 自定义词汇作为上下文提示
+        let input = AudioPreprocessor.process(samples, filterMusic: false)   // 归一化+去噪
         let text = autoreleasepool { () -> String in
-            let t = model.transcribe(audio: samples, sampleRate: 16000, language: lang, maxTokens: 448, context: context)
+            let t = model.transcribe(audio: input, sampleRate: 16000, language: lang, maxTokens: 448, context: context)
             MLX.GPU.clearCache()
             return t
         }

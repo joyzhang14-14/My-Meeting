@@ -185,6 +185,8 @@ actor WhisperEngine: TranscriptionEngine {
         guard let pipe else { throw TranscriptionError.modelNotLoaded }
         // 近静音直接判空，不喂模型（防幻听 + 省算力）
         if rms(samples) < 0.005 { return [] }
+        // 预处理：归一化（安静会议提电平）+ 谱减降噪（去键盘/空调底噪）
+        let input = AudioPreprocessor.process(samples, filterMusic: false)
         let opts = DecodingOptions(
             task: task == .translate ? .translate : .transcribe,
             language: language,
@@ -199,7 +201,7 @@ actor WhisperEngine: TranscriptionEngine {
             noSpeechThreshold: 0.6,
             concurrentWorkerCount: WhisperResourceMonitor.optimalWorkerCount(),
             chunkingStrategy: .vad)
-        let results = try await pipe.transcribe(audioArray: samples, decodeOptions: opts)
+        let results = try await pipe.transcribe(audioArray: input, decodeOptions: opts)
         var out: [TranscriptSegment] = []
         for result in results {
             for seg in result.segments {
