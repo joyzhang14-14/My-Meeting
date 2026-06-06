@@ -289,3 +289,33 @@
 
 ### 其他
 - 标题 Meetily → My Meeting（CFBundleDisplayName/菜单栏/侧栏/通知）。
+
+---
+
+## 缺口补全 · Wave 1 完成 + Wave 2 部分（按缺口报告）
+
+### ✅ Wave 1 P0（6/6 全部完成）
+- UI-DETAIL-DELETE 会议删除（侧栏右键+详情页+二次确认）
+- UI-DETAIL-OPEN-FOLDER 打开录音文件夹（getMeetingMetadata→folderPath→NSWorkspace）
+- AUD-VAD-SILERO 接入 FluidAudio VadManager(Silero)：批处理 segmentSpeech + 实时 processStreamingChunk，RMS 兜底
+- ONB-01 首启引导 4 步（欢迎/概览/模型下载/权限）+ RootView 门控
+- SUM-01/MOD-04 止血：默认 provider 改 ollama，builtin-ai 占位提示+清晰错误（完整 MLX 待 Wave 3）
+
+### ✅ Wave 2 P1（已完成部分）
+- UI-SIDEBAR-SEARCH / DATA-FTS-UI FTS5 搜索（.searchable + searchTranscripts）
+- UI-SIDEBAR-RENAME-MENU 右键重命名(sheet)+打开文件夹
+- 会议详情集群：UI-DETAIL-EDITABLE-TITLE / UI-DETAIL-TABS(转写·摘要·笔记分页) / UI-NOTES-TAB(MeetingNoteRepository) /
+  UI-AUDIO-PLAYBACK(AVAudioPlayer+点击段seek) / UI-DETAIL-EXPORT-COPY(复制+导出md) / UI-SUMMARY-REGEN-CANCEL(Stop/Regenerate+cancel)
+- DATA-SPEAKER 录音段填 speaker=mic
+- UI-REC-07 / WARN-01 权限缺失常驻警告条
+
+### ⏭ 待续（Wave 2 余项 + Wave 3/4）
+- Wave2 余：UI-REC-01 设备选择/04 语言长表/09 虚拟化转录/10 去重缓冲；SET-01 五Tab/SET-02 摘要配置/MOD-01 模型五态/
+  MOD-03 云端key/PREF-01/REC-01/REC-02 崩溃恢复；BETA-01/DBIMP-01/IMP-01/INFRA-01 ConfigModel；UI-SUMMARY-EDITABLE
+- Wave3 整块：T-01 云端流式(§12)/T-02 重转录(§8)/T-03+AUD-REC-48K 双路录音/SUM-01 完整MLX(§13)/SUM-02~08
+- Wave4 P2 打磨：UI-REC 其余组件/ABOUT/ANL/Toast/Qwen删除/通知门控等
+
+### 需你确认（报告 §4 / 引擎区 notes）
+- T-03 双路 48k 录音：跨 §5/§6/§7 重构，与「不做未要求重构」冲突，报告建议先确认优先级。
+- ANALYTICS-POSTHOG：需引 PostHog 新依赖（或 URLSession 自报）。
+- SUM-01 完整 MLX：需引 mlx-swift-lm/structured + swift-huggingface/transformers 4 依赖（已有 mlx-swift/qwen 基础）。
