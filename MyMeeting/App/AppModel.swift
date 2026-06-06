@@ -67,7 +67,10 @@ final class AppModel {
             return
         }
         await notifications.initialize()
-        // 首启引导：未完成则进引导（引导内处理权限/模型/consent），不在此自动弹权限。
+        // 提前请求权限：每次启动都触发（让 app 注册进 TCC「麦克风」「屏幕录制」列表），不被引导拦截。
+        _ = await PermissionService.requestMicrophone()
+        _ = await PermissionService.requestScreenRecording()
+        // 首启引导：未完成则进引导。
         let status = await onboarding.statusOrDefault()
         if !status.completed {
             showOnboarding = true
@@ -76,8 +79,6 @@ final class AppModel {
         }
         await notifications.setConsent(true)
         _ = await notifications.requestAuthorization()
-        _ = await PermissionService.requestMicrophone()
-        _ = await PermissionService.requestScreenRecording()
         await refreshModelReady()
         try? await transcription.prewarm()
     }
