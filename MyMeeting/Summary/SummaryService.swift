@@ -38,7 +38,7 @@ actor SummaryService {
     @discardableResult
     func process(meetingID: String, text: String, provider: String, modelName: String,
                  chunkSize: Int = 40000, overlap: Int = 1000,    // SUM-07：存库缺省 40000；实际分块由 SUM-03 决定
-                 customPrompt: String = "") async throws -> String {
+                 customPrompt: String = "", templateId: String = "daily_standup") async throws -> String {
         try await SummaryRepository(dbPool: dbPool).createOrResetProcess(meetingID: meetingID)
         try await TranscriptChunkRepository(dbPool: dbPool).saveTranscriptData(
             meetingID: meetingID, text: text, model: provider, modelName: modelName,
@@ -47,7 +47,7 @@ actor SummaryService {
             guard let self else { return }
             await self.processBackground(meetingID: meetingID, text: text, provider: provider,
                                          modelName: modelName, chunkSize: chunkSize, overlap: overlap,
-                                         customPrompt: customPrompt)
+                                         customPrompt: customPrompt, templateId: templateId)
         }
         backgroundTasks[meetingID] = task
         return meetingID
@@ -60,12 +60,13 @@ actor SummaryService {
     }
 
     private func processBackground(meetingID: String, text: String, provider: String, modelName: String,
-                                   chunkSize: Int, overlap: Int, customPrompt: String) async {
+                                   chunkSize: Int, overlap: Int, customPrompt: String, templateId: String) async {
         let summaryRepo = SummaryRepository(dbPool: dbPool)
         let start = Date()
         do {
             let (numChunks, allJSON) = try await runChunks(text: text, model: provider, modelName: modelName,
-                                                           chunkSize: chunkSize, overlap: overlap, customPrompt: customPrompt)
+                                                           chunkSize: chunkSize, overlap: overlap,
+                                                           customPrompt: customPrompt, templateId: templateId)
             let final = aggregate(allJSON)
             if !final.MeetingName.isEmpty {
                 _ = try? await MeetingRepository(dbPool: dbPool).updateMeetingName(id: meetingID, newTitle: final.MeetingName)
@@ -83,7 +84,13 @@ actor SummaryService {
     }
 
     private func runChunks(text: String, model: String, modelName: String,
-                           chunkSize: Int, overlap: Int, customPrompt: String) async throws -> (Int, [String]) {
+                           chunkSize: Int, overlap: Int, customPrompt: String, templateId: String) async throws -> (Int, [String]) {
+        // SUM-02：模板分节指令并入 customPrompt（第 5 段）
+        var customPrompt = customPrompt
+        if let tpl = TemplateService().getTemplate(templateId) {
+            let instr = tpl.toSectionInstructions()
+            customPrompt = customPrompt.isEmpty ? instr : "\(customPrompt)\n\n\(instr)"
+        }
         // 第一级清洗
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw SummaryServiceError.emptyTranscript("Empty transcript text provided")

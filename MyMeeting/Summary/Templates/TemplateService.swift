@@ -14,6 +14,18 @@ struct MeetingTemplate: Codable, Sendable, Identifiable {
     var name: String
     var description: String
     var sections: [TemplateSection]
+
+    /// 模板分节指令（§13.9）：并入 prompt 引导模型按模板分节组织 MeetingNotes.sections。
+    func toSectionInstructions() -> String {
+        var lines = ["Organize the 'MeetingNotes.sections' to follow this template structure:"]
+        for s in sections {
+            var line = "- **For the '\(s.title)' section:** \(s.instruction)"
+            if let f = s.item_format, !f.isEmpty { line += "\n  Use this row format: \(f)" }
+            else if let e = s.example_item_format, !e.isEmpty { line += "\n  Example format: \(e)" }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
 }
 
 /// 摘要模板加载/校验（内置 bundle + 用户覆盖目录）。对应 §13 模板系统。
@@ -44,8 +56,12 @@ struct TemplateService: Sendable {
         return byName.values.sorted { $0.name < $1.name }
     }
 
-    func getTemplate(_ name: String) -> MeetingTemplate? {
-        listTemplates().first { $0.name == name }
+    /// 按 name 或 文件id-slug（如 "daily_standup" ↔ "Daily Standup"）匹配。
+    func getTemplate(_ idOrName: String) -> MeetingTemplate? {
+        let slug = idOrName.lowercased()
+        return listTemplates().first {
+            $0.name == idOrName || $0.name.lowercased().replacingOccurrences(of: " ", with: "_") == slug
+        }
     }
 
     func validateTemplate(_ t: MeetingTemplate) -> Bool {

@@ -19,7 +19,8 @@
 - [x] T-01 云端流式(§12, 3引擎+路由+录音分支+partial/final, 待真实账号实测) / T-08 partial/final
 - [x] T-02 重转录(§8.5 RetranscriptionService+replaceTranscripts+详情页入口)
 - [x] T-03+AUD-REC-48K 双路录音(捕获48k+VAD内部降16k喂引擎+录音写48k)
-- [ ] SUM-01 完整 MLX(§13) / SUM-08 built-in 分叉 / SUM-02 模板驱动 / SUM-03 分块分叉 / SUM-04 MeetingService
+- [x] SUM-02 模板驱动摘要(toSectionInstructions+templateId) / SUM-03 分块分叉
+- [ ] SUM-01 完整MLX(§13,依赖冲突待取舍) / SUM-08 built-in分叉(同上) / SUM-04 MeetingService / SUM-05 gemini(UI用自由文本,moot)
 - [x] T-04/T-05 Qwen(保留ivan-digital 0.0.19+aufklarer,已验证;模型管理UI在Settings) / T-06/T-07 云端casing / T-09 Whisper目录
 - [x] ANALYTICS-POSTHOG(引PostHog包+actor事件+同意开关，公钥发布前填)
 
