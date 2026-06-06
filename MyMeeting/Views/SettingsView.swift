@@ -82,8 +82,6 @@ struct EngineSettingsTab: View {
     @State private var cloudKeySaved = false
     @State private var vocabTerms: [String] = []
     @State private var vocabInput = ""
-    @State private var txLanguages: Set<String> = []
-    @State private var txTranslate = false
     // 音频后端
     @State private var backend = AudioBackendStore.shared.current
 
@@ -264,10 +262,6 @@ struct EngineSettingsTab: View {
         if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider; txModel = cfg.model }
         if isCloudTx { cloudKey = ((try? await repo.getTranscriptApiKey(provider: txProvider)) ?? nil) ?? "" }
         vocabTerms = Self.parseVocab(ConfigStore.snapshot.transcription.customVocabulary)
-        txLanguages = Set(ConfigStore.snapshot.transcription.languages)
-        let pref = model.languagePreference
-        if pref == "auto-translate" { txTranslate = true }
-        else if pref != "auto", txLanguages.isEmpty { txLanguages = [pref] }   // 旧单选迁移
     }
 
     // MARK: - 自定义词汇（chip 标签式：加一个 / 删一个）
@@ -296,23 +290,6 @@ struct EngineSettingsTab: View {
         ConfigStore.shared.update { $0.transcription.customVocabulary = joined }
     }
 
-    // MARK: - 语言多选（空/多选=自动检测；选 1=锁定该语言）
-
-    private var languageSummary: String {
-        if txLanguages.isEmpty { return txTranslate ? "Auto → English" : "Auto-detect" }
-        if txLanguages.count == 1 { return Languages.name(for: txLanguages.first!) }
-        return "\(txLanguages.count) selected · auto-detect"
-    }
-    private func toggleLanguage(_ code: String) {
-        if txLanguages.contains(code) { txLanguages.remove(code) } else { txLanguages.insert(code) }
-        applyLanguage()
-    }
-    private func applyLanguage() {
-        let effective = txLanguages.count == 1 ? txLanguages.first! : (txTranslate ? "auto-translate" : "auto")
-        model.setLanguage(effective)
-        let langs = Array(txLanguages)
-        Task { await ConfigStore.shared.update { $0.transcription.languages = langs } }
-    }
 
     private func saveSummary() {
         let p = sumProvider, m = sumModel, k = sumKey, ep = sumEndpoint
