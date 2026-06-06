@@ -12,8 +12,8 @@ enum Languages {
 
     /// 完整列表（auto / auto-translate + 99 语言）。
     static let long: [Lang] = autoOnly + [
-        ("en","English"),("zh","中文 Chinese"),("de","Deutsch"),("es","Español"),("ru","Русский"),("ko","한국어"),
-        ("fr","Français"),("ja","日本語"),("pt","Português"),("tr","Türkçe"),("pl","Polski"),("ca","Català"),
+        ("en","English"),("zh","Chinese"),("de","Deutsch"),("es","Español"),("ru","Русский"),("ko","Korean"),
+        ("fr","Français"),("ja","Japanese"),("pt","Português"),("tr","Türkçe"),("pl","Polski"),("ca","Català"),
         ("nl","Nederlands"),("ar","العربية"),("sv","Svenska"),("it","Italiano"),("id","Indonesia"),("hi","हिन्दी"),
         ("fi","Suomi"),("vi","Tiếng Việt"),("he","עברית"),("uk","Українська"),("el","Ελληνικά"),("ms","Melayu"),
         ("cs","Čeština"),("ro","Română"),("da","Dansk"),("hu","Magyar"),("ta","தமிழ்"),("no","Norsk"),
@@ -28,7 +28,7 @@ enum Languages {
         ("uz","Oʻzbek"),("fo","Føroyskt"),("ht","Kreyòl"),("ps","پښتو"),("tk","Türkmen"),("nn","Nynorsk"),
         ("mt","Malti"),("sa","संस्कृतम्"),("lb","Lëtzebuergesch"),("my","မြန်မာ"),("bo","བོད་སྐད"),("tl","Tagalog"),
         ("mg","Malagasy"),("as","অসমীয়া"),("tt","Татар"),("haw","ʻŌlelo Hawaiʻi"),("ln","Lingála"),("ha","Hausa"),
-        ("ba","Башҡорт"),("jw","Basa Jawa"),("su","Basa Sunda"),("yue","粵語 Cantonese"),
+        ("ba","Башҡорт"),("jw","Basa Jawa"),("su","Basa Sunda"),("yue","Cantonese"),
     ].map { Lang(code: $0.0, name: $0.1) }
 
     static func name(for code: String) -> String {

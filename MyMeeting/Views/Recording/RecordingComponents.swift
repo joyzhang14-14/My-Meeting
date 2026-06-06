@@ -92,9 +92,9 @@ struct ComplianceNotificationView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle.fill").foregroundStyle(Color.accentColor)
-            Text("请告知与会者你正在录音").font(.callout)
+            Text("Please let participants know you are recording").font(.callout)
             Spacer()
-            Button("知道了") { onClose() }.controlSize(.small)
+            Button("Got it") { onClose() }.controlSize(.small)
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
@@ -110,7 +110,7 @@ struct BluetoothPlaybackWarningView: View {
     var body: some View {
         HStack {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text("蓝牙输出「\(deviceName)」可能降低回放音质").font(.caption)
+            Text("Bluetooth output \"\(deviceName)\" may reduce playback quality").font(.caption)
             Spacer()
             Button { onDismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
         }

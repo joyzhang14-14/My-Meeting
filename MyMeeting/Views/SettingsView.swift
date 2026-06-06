@@ -61,11 +61,11 @@ struct SummarySettingsTab: View {
             SwiftUI.Section("AI Summary Engine") {
                 Picker("Provider", selection: $provider) {
                     ForEach(providers, id: \.self) { p in
-                        Text(p == "builtin-ai" ? "Built-in AI (本地·即将支持)" : p).tag(p)
+                        Text(p == "builtin-ai" ? "Built-in AI (local · coming soon)" : p).tag(p)
                     }
                 }
                 if provider == "builtin-ai" {
-                    Text("本地内置 AI（MLX）尚在开发中，暂不可用。请先选择云端（Claude/OpenAI/Groq/OpenRouter/Gemini）或本地 Ollama。")
+                    Text("The built-in local AI (MLX) is still in development and not yet available. Please choose a cloud provider (Claude/OpenAI/Groq/OpenRouter/Gemini) or local Ollama for now.")
                         .font(.caption).foregroundStyle(.orange)
                 }
                 if provider == "custom-openai" {
@@ -151,10 +151,10 @@ struct TranscriptionSettingsTab: View {
                     ForEach(availableLanguages) { Text($0.name).tag($0.code) }
                 }
                 if provider == "parakeet" {
-                    Text("Parakeet 自动检测语言；如需指定具体语言请用 Qwen3-ASR 或 Whisper。")
+                    Text("Parakeet detects the language automatically; to specify a particular language, use Qwen3-ASR or Whisper.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("选择会议语言以获得最佳准确度。「Auto-detect」保留原始语言。")
+                    Text("Choose the meeting language for best accuracy. \"Auto-detect\" keeps the original language.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -178,7 +178,7 @@ struct TranscriptionSettingsTab: View {
         switch provider {
         case "qwen3-asr": return "Local MLX/ANE. Strong Chinese / mixed Chinese-English. Needs model download (~2.3 GB)."
         case "localWhisper": return "Local CoreML/ANE, high accuracy, supports translation."
-        case "elevenlabs", "assemblyai", "deepgram": return "云端流式转录（WebSocket）。需填 API Key；按量计费、需联网。"
+        case "elevenlabs", "assemblyai", "deepgram": return "Cloud streaming transcription (WebSocket). Requires an API key; pay-as-you-go and needs an internet connection."
         default: return "Local CoreML/ANE, 120-190× realtime, multilingual."
         }
     }
@@ -225,7 +225,7 @@ struct ModelsSettingsTab: View {
         Form {
             SwiftUI.Section("Qwen3-ASR Models (best for Chinese)") {
                 ForEach(Array(QwenEngine.catalog.enumerated()), id: \.offset) { _, m in
-                    row(name: m.id, label: m.label, desc: "MLX · 中文/中英混", sizeMB: m.sizeMB,
+                    row(name: m.id, label: m.label, desc: "MLX · Chinese / mixed Chinese-English", sizeMB: m.sizeMB,
                         available: qwenReady[m.id] ?? false, kind: .qwen)
                 }
             }

@@ -46,7 +46,7 @@ struct MeetingDetailView: View {
             }
             ToolbarItem {
                 Menu {
-                    Button("中文") { Task { await model.retranscribe(meetingID: meetingID, language: "zh") } }
+                    Button("Chinese") { Task { await model.retranscribe(meetingID: meetingID, language: "zh") } }
                     Button("English") { Task { await model.retranscribe(meetingID: meetingID, language: "en") } }
                     Button("Auto-detect") { Task { await model.retranscribe(meetingID: meetingID, language: "auto") } }
                 } label: {
@@ -54,15 +54,15 @@ struct MeetingDetailView: View {
                     else { Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath") }
                 }
                 .disabled(folderPath == nil || model.retranscribing)
-                .help(folderPath == nil ? "导入会议无音频文件，不可重转录" : "用当前引擎重新转录")
+                .help(folderPath == nil ? "Imported meeting has no audio file; can't re-transcribe" : "Re-transcribe with the current engine")
             }
             ToolbarItem {
                 Button(role: .destructive) { showDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
             }
         }
-        .confirmationDialog("删除这场会议？此操作不可撤销。", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { Task { await model.deleteMeeting(meetingID) } }
-            Button("取消", role: .cancel) {}
+        .confirmationDialog("Delete this meeting? This can't be undone.", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { Task { await model.deleteMeeting(meetingID) } }
+            Button("Cancel", role: .cancel) {}
         }
         .fileExporter(isPresented: $showExporter,
                       document: MarkdownDocument(text: summary.map(summaryMarkdown) ?? ""),
@@ -97,10 +97,10 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 4) {
             if editingTitle {
                 HStack {
-                    TextField("标题", text: $titleDraft).textFieldStyle(.roundedBorder).font(.title2)
+                    TextField("Title", text: $titleDraft).textFieldStyle(.roundedBorder).font(.title2)
                         .onSubmit { commitTitle() }
-                    Button("保存") { commitTitle() }.disabled(titleDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button("取消") { editingTitle = false }
+                    Button("Save") { commitTitle() }.disabled(titleDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Cancel") { editingTitle = false }
                 }
             } else {
                 HStack(spacing: 8) {
@@ -147,7 +147,7 @@ struct MeetingDetailView: View {
                                     .frame(width: 64, alignment: .leading)
                                 if let sp = t.speaker {
                                     Text(sp == "system" ? "🔊" : "🎤").font(.caption)
-                                        .help(sp == "system" ? "系统音频" : "麦克风")
+                                        .help(sp == "system" ? "System audio" : "Microphone")
                                 }
                                 Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                     .foregroundStyle(.primary)

@@ -107,7 +107,7 @@ actor NotificationService {
         guard granted else { return .denied }
         let content = UNMutableNotificationContent()
         content.title = "My Meeting"
-        content.body = "测试通知 ✅ Test notification"
+        content.body = "Test notification ✅"
         if settings.notificationSound { content.sound = .default }
         let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         do { try await center.add(req); return .granted } catch { return .failed }

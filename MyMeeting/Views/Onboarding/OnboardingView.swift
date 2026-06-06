@@ -43,35 +43,35 @@ struct OnboardingView: View {
     private var welcome: some View {
         VStack(spacing: 16) {
             Image(systemName: "waveform.circle.fill").font(.system(size: 72)).foregroundStyle(Color.accentColor)
-            Text("欢迎使用 My Meeting").font(.largeTitle.bold())
-            Text("本地优先的会议记录助手：录音、实时转写、AI 摘要，全程数据留在你的 Mac 上。")
+            Text("Welcome to My Meeting").font(.largeTitle.bold())
+            Text("A local-first meeting assistant: recording, real-time transcription, and AI summaries — all your data stays on your Mac.")
                 .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.padding()
     }
 
     private var overview: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("它能做什么").font(.title.bold()).frame(maxWidth: .infinity, alignment: .center)
-            featureRow("mic.fill", "录音 + 系统音频", "同时采集麦克风与会议系统声音")
-            featureRow("text.bubble.fill", "本地实时转写", "Parakeet / Qwen / Whisper，离线运行，支持中文")
-            featureRow("sparkles", "AI 摘要", "云端（Claude/OpenAI…）或本地 Ollama 生成结构化纪要")
-            featureRow("lock.fill", "隐私优先", "音频与转录默认只存本地")
+            Text("What It Can Do").font(.title.bold()).frame(maxWidth: .infinity, alignment: .center)
+            featureRow("mic.fill", "Recording + System Audio", "Capture your microphone and meeting system audio at the same time")
+            featureRow("text.bubble.fill", "Local Real-Time Transcription", "Parakeet / Qwen / Whisper, running offline with Chinese support")
+            featureRow("sparkles", "AI Summaries", "Generate structured notes in the cloud (Claude/OpenAI…) or locally with Ollama")
+            featureRow("lock.fill", "Privacy First", "Audio and transcripts are stored only on your device by default")
         }.padding()
     }
 
     private var models: some View {
         VStack(spacing: 16) {
             Image(systemName: "arrow.down.circle.fill").font(.system(size: 56)).foregroundStyle(Color.accentColor)
-            Text("下载转写模型").font(.title.bold())
-            Text("Parakeet（FluidAudio CoreML，多语种，~600MB）。可现在下载，也可稍后在「设置 → 模型」下载。")
+            Text("Download Transcription Model").font(.title.bold())
+            Text("Parakeet (FluidAudio CoreML, multilingual, ~600MB). Download now, or do it later under Settings → Models.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if parakeetReady {
-                Label("模型已就绪", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Model Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else if let p = parakeetProgress {
-                VStack(spacing: 6) { ProgressView(value: p); Text("下载中 \(Int(p*100))%").font(.caption).foregroundStyle(.secondary) }
+                VStack(spacing: 6) { ProgressView(value: p); Text("Downloading \(Int(p*100))%").font(.caption).foregroundStyle(.secondary) }
                     .frame(width: 320)
             } else {
-                Button("下载 Parakeet 模型") { Task { await downloadParakeet() } }
+                Button("Download Parakeet Model") { Task { await downloadParakeet() } }
                     .buttonStyle(.borderedProminent)
             }
         }.padding()
@@ -79,12 +79,12 @@ struct OnboardingView: View {
 
     private var permissions: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("权限").font(.title.bold()).frame(maxWidth: .infinity, alignment: .center)
-            Text("录音需要麦克风权限；采集系统音频需要屏幕录制权限（授权后可能需重启 app 生效）。")
+            Text("Permissions").font(.title.bold()).frame(maxWidth: .infinity, alignment: .center)
+            Text("Recording requires microphone access; capturing system audio requires screen recording access (you may need to restart the app after granting it).")
                 .font(.callout).foregroundStyle(.secondary)
-            PermissionRow(title: "麦克风", granted: micGranted) { Task { micGranted = await PermissionService.requestMicrophone() } }
-            PermissionRow(title: "屏幕录制（系统音频）", granted: screenGranted) { Task { _ = await PermissionService.requestScreenRecording(); refreshPermissions() } }
-            Button("重新检查") { refreshPermissions() }.font(.caption)
+            PermissionRow(title: "Microphone", granted: micGranted) { Task { micGranted = await PermissionService.requestMicrophone() } }
+            PermissionRow(title: "Screen Recording (System Audio)", granted: screenGranted) { Task { _ = await PermissionService.requestScreenRecording(); refreshPermissions() } }
+            Button("Re-check") { refreshPermissions() }.font(.caption)
         }.padding()
     }
 
@@ -92,16 +92,16 @@ struct OnboardingView: View {
 
     private var navBar: some View {
         HStack {
-            if step > 1 { Button("上一步") { withAnimation { step -= 1 } } }
+            if step > 1 { Button("Back") { withAnimation { step -= 1 } } }
             Spacer()
             if step < total {
-                Button("下一步") { withAnimation { step += 1 } }.buttonStyle(.borderedProminent)
+                Button("Next") { withAnimation { step += 1 } }.buttonStyle(.borderedProminent)
             } else {
                 Button {
                     finishing = true
                     Task { await model.finishOnboarding() }
                 } label: {
-                    if finishing { ProgressView().controlSize(.small) } else { Text("开始使用") }
+                    if finishing { ProgressView().controlSize(.small) } else { Text("Get Started") }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(finishing)
@@ -163,8 +163,8 @@ struct PermissionRow: View {
                 .foregroundStyle(granted ? .green : .secondary)
             Text(title)
             Spacer()
-            if granted { Text("已授权").font(.caption).foregroundStyle(.green) }
-            else { Button("授权", action: action).buttonStyle(.bordered).controlSize(.small) }
+            if granted { Text("Granted").font(.caption).foregroundStyle(.green) }
+            else { Button("Grant", action: action).buttonStyle(.bordered).controlSize(.small) }
         }
         .padding(12)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))

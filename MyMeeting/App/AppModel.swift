@@ -158,7 +158,7 @@ final class AppModel {
             _ = try await MeetingRepository(dbPool: dbPool).deleteMeeting(id: id)
             if selectedMeetingID == id { openHome() }
         } catch {
-            errorMessage = "删除失败：\(error.localizedDescription)"
+            errorMessage = "Delete failed: \(error.localizedDescription)"
         }
     }
 
@@ -167,7 +167,7 @@ final class AppModel {
         let t = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         do { _ = try await MeetingRepository(dbPool: dbPool).updateMeetingTitle(id: id, newTitle: t) }
-        catch { errorMessage = "改名失败：\(error.localizedDescription)" }
+        catch { errorMessage = "Rename failed: \(error.localizedDescription)" }
     }
 
     // MARK: - 录音
@@ -175,12 +175,12 @@ final class AppModel {
     func startRecording(meetingName: String?) async {
         errorMessage = nil
         guard await PermissionService.requestMicrophone() else {
-            errorMessage = "需要麦克风权限。请在 系统设置 → 隐私与安全性 → 麦克风 中允许 My Meeting。"
+            errorMessage = "Microphone permission required. Please allow My Meeting in System Settings → Privacy & Security → Microphone."
             return
         }
         _ = await PermissionService.requestScreenRecording()
         guard await transcription.isModelAvailable() else {
-            errorMessage = "尚未下载转录模型。请到 设置 → 模型 下载一个模型。"
+            errorMessage = "No transcription model downloaded yet. Please download a model in Settings → Models."
             return
         }
         let (lang, task) = resolveTranscriptionLanguage(languagePreference)
@@ -189,7 +189,7 @@ final class AppModel {
             await notifications.showRecordingStarted(meetingName: meetingName)
             analytics.trackRecordingStarted()
         } catch {
-            errorMessage = "无法开始录音：\(error.localizedDescription)"
+            errorMessage = "Unable to start recording: \(error.localizedDescription)"
         }
     }
 
@@ -220,13 +220,13 @@ final class AppModel {
 
     func importAudio(url: URL, languageOverride: String? = nil) async {
         errorMessage = nil
-        guard importService.validate(url: url) else { errorMessage = "不支持的音频格式。"; return }
+        guard importService.validate(url: url) else { errorMessage = "Unsupported audio format."; return }
         guard !importing else { return }
         guard await transcription.isModelAvailable() else {
-            errorMessage = "尚未下载转录模型。请到 设置 → 模型 下载一个模型。"
+            errorMessage = "No transcription model downloaded yet. Please download a model in Settings → Models."
             return
         }
-        importing = true; importProgress = 0; statusMessage = "解码音频…"
+        importing = true; importProgress = 0; statusMessage = "Decoding audio…"
         defer { importing = false; importProgress = nil; statusMessage = nil }
         let (lang, task) = resolveTranscriptionLanguage(languageOverride ?? languagePreference)
         do {
@@ -239,14 +239,14 @@ final class AppModel {
                 })
             openMeeting(mid)
         } catch {
-            errorMessage = "导入失败：\(error.localizedDescription)"
+            errorMessage = "Import failed: \(error.localizedDescription)"
         }
     }
 
     /// 重转录已有会议（§8.5）：用当前 provider + 指定语言对 audio.caf 重转并覆盖。
     func retranscribe(meetingID: String, language: String) async {
         guard !retranscribing else { return }
-        errorMessage = nil; retranscribing = true; statusMessage = "重转录中…"
+        errorMessage = nil; retranscribing = true; statusMessage = "Re-transcribing…"
         defer { retranscribing = false; statusMessage = nil; importProgress = nil }
         let (lang, task) = resolveTranscriptionLanguage(language)
         do {
@@ -255,7 +255,7 @@ final class AppModel {
                 meetingID: meetingID, dbPool: dbPool, engine: engine, language: lang, task: task,
                 progress: { pct, msg in Task { @MainActor in self.importProgress = Double(pct)/100; self.statusMessage = msg } })
         } catch {
-            errorMessage = "重转录失败：\(error.localizedDescription)（导入会议无音频文件时不可重转录）"
+            errorMessage = "Re-transcription failed: \(error.localizedDescription) (imported meetings without an audio file cannot be re-transcribed)"
         }
     }
 
@@ -275,7 +275,7 @@ final class AppModel {
             }
             await refreshModelReady()
         } catch {
-            errorMessage = "模型下载失败：\(error.localizedDescription)"
+            errorMessage = "Model download failed: \(error.localizedDescription)"
         }
     }
 
@@ -283,7 +283,7 @@ final class AppModel {
 
     func generateSummary(meetingID: String, transcriptText: String) async {
         errorMessage = nil
-        statusMessage = "生成摘要中…"
+        statusMessage = "Generating summary…"
         defer { statusMessage = nil }
         let cfg = try? await SettingsRepository(dbPool: dbPool).getModelConfig()
         let provider = cfg?.provider ?? "claude"

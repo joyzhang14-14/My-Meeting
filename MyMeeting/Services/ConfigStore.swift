@@ -163,7 +163,7 @@ final class ConfigStore {
             let toml = try TOMLEncoder().encode(c)
             try toml.write(to: Self.fileURL, atomically: true, encoding: .utf8)
         } catch {
-            log.error("config.toml 落盘失败: \(error.localizedDescription, privacy: .public)")
+            log.error("Failed to write config.toml: \(error.localizedDescription, privacy: .public)")
         }
     }
 

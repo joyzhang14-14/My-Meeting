@@ -40,25 +40,25 @@ struct TranscriptRecoveryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("发现未完成的录音", systemImage: "arrow.uturn.backward.circle")
+            Label("Unfinished Recordings Found", systemImage: "arrow.uturn.backward.circle")
                 .font(.title2.bold())
-            Text("下列录音上次未正常结束（可能崩溃/强退）。恢复后会建成新会议，可在详情页重新转录。")
+            Text("The recordings below didn't end normally last time (possibly a crash or force quit). Recovering creates a new meeting that you can re-transcribe from its detail page.")
                 .font(.callout).foregroundStyle(.secondary)
             if model.recovery.items.isEmpty {
-                Text("没有可恢复的录音。").foregroundStyle(.secondary).padding(.vertical, 8)
+                Text("No recordings to recover.").foregroundStyle(.secondary).padding(.vertical, 8)
             } else {
                 ForEach(model.recovery.items) { item in
                     HStack {
                         Image(systemName: "waveform").foregroundStyle(Color.accentColor)
                         Text(item.name).lineLimit(1)
                         Spacer()
-                        Button("恢复") { Task { _ = await model.recovery.recover(item, dbPool: model.dbPool) } }
+                        Button("Recover") { Task { _ = await model.recovery.recover(item, dbPool: model.dbPool) } }
                             .buttonStyle(.borderedProminent).controlSize(.small)
-                        Button("丢弃", role: .destructive) { model.recovery.discard(item) }.controlSize(.small)
+                        Button("Discard", role: .destructive) { model.recovery.discard(item) }.controlSize(.small)
                     }.card(10)
                 }
             }
-            HStack { Spacer(); Button("关闭") { dismiss() } }
+            HStack { Spacer(); Button("Close") { dismiss() } }
         }
         .padding(20)
         .frame(width: 480)

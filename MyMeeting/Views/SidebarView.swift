@@ -64,7 +64,7 @@ struct SidebarView: View {
             }
         }
         .navigationTitle("My Meeting")
-        .searchable(text: Binding(get: { model.searchText }, set: { model.searchText = $0 }), prompt: "搜索转录内容")
+        .searchable(text: Binding(get: { model.searchText }, set: { model.searchText = $0 }), prompt: "Search transcripts")
         .onChange(of: model.searchText) { _, q in Task { await model.search(q) } }
         .frame(minWidth: 230)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
@@ -73,25 +73,25 @@ struct SidebarView: View {
         .sheet(item: $pendingImport) { p in ImportAudioDialog(pending: p) }
         .sheet(item: $renameTarget) { m in
             VStack(alignment: .leading, spacing: 14) {
-                Text("重命名会议").font(.headline)
-                TextField("标题", text: $renameText).textFieldStyle(.roundedBorder).frame(width: 320)
+                Text("Rename Meeting").font(.headline)
+                TextField("Title", text: $renameText).textFieldStyle(.roundedBorder).frame(width: 320)
                     .onSubmit { commitRename(m) }
                 HStack {
                     Spacer()
-                    Button("取消") { renameTarget = nil }
-                    Button("保存") { commitRename(m) }.buttonStyle(.borderedProminent)
+                    Button("Cancel") { renameTarget = nil }
+                    Button("Save") { commitRename(m) }.buttonStyle(.borderedProminent)
                         .disabled(renameText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }.padding(20)
         }
-        .confirmationDialog("删除会议「\(deleteTarget?.title ?? "")」？此操作不可撤销。",
+        .confirmationDialog("Delete meeting \"\(deleteTarget?.title ?? "")\"? This action cannot be undone.",
                             isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
                             titleVisibility: .visible) {
-            Button("删除", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let id = deleteTarget?.id { Task { await model.deleteMeeting(id) } }
                 deleteTarget = nil
             }
-            Button("取消", role: .cancel) { deleteTarget = nil }
+            Button("Cancel", role: .cancel) { deleteTarget = nil }
         }
     }
 

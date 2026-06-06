@@ -12,8 +12,8 @@ enum AudioBackend: String, Codable, Sendable, CaseIterable {
 
     var description: String {
         switch self {
-        case .screenCaptureKit: return "在系统混音层捕获系统音频，最稳定（推荐）。"
-        case .coreAudioTap: return "Core Audio 进程 tap 直采，延迟更低（备选，部分会议 App 可能静音）。"
+        case .screenCaptureKit: return "Captures system audio at the system mix layer; most stable (recommended)."
+        case .coreAudioTap: return "Captures directly via Core Audio process tap; lower latency (alternative, some meeting apps may be silent)."
         }
     }
 

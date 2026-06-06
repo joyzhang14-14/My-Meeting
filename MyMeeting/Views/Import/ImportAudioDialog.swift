@@ -15,7 +15,7 @@ struct ImportAudioDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("导入音频").font(.title2.bold())
+            Text("Import Audio").font(.title2.bold())
             HStack(spacing: 10) {
                 Image(systemName: "waveform").font(.title).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
@@ -25,18 +25,18 @@ struct ImportAudioDialog: View {
             }.card(10)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("语言").font(.headline)
-                Picker("语言", selection: $language) {
+                Text("Language").font(.headline)
+                Picker("Language", selection: $language) {
                     ForEach(Languages.long) { Text($0.name).tag($0.code) }
                 }.labelsHidden()
-                Text("用当前转录引擎（设置→转译）转写。Parakeet 引擎固定自动检测。")
+                Text("Transcribed with the current engine (Settings → Transcription). The Parakeet engine always auto-detects.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }
-                Button("开始导入") {
+                Button("Cancel") { dismiss() }
+                Button("Start Import") {
                     let url = pending.url, lang = language
                     dismiss()
                     Task { await model.importAudio(url: url, languageOverride: lang) }

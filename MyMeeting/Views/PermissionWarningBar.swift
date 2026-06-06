@@ -11,16 +11,16 @@ struct PermissionWarningBar: View {
         Group {
             if !micGranted || !screenGranted {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("权限不完整", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
+                    Label("Permissions Incomplete", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
                     if !micGranted {
-                        row(text: "缺少麦克风权限（无法录音）", button: "打开麦克风设置",
+                        row(text: "Microphone permission missing (cannot record)", button: "Open Microphone Settings",
                             url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
                     }
                     if !screenGranted {
                         HStack {
-                            Text("缺少屏幕录制权限（无法采集系统音频）").font(.callout)
+                            Text("Screen Recording permission missing (cannot capture system audio)").font(.callout)
                             Spacer()
-                            Button("请求授权") {
+                            Button("Request Access") {
                                 Task {
                                     // 主动调 SCShareableContent 触发注册（让 My Meeting 进入"屏幕录制"列表）
                                     _ = await PermissionService.requestScreenRecording()
@@ -32,10 +32,10 @@ struct PermissionWarningBar: View {
                                 }
                             }.controlSize(.small)
                         }
-                        Text("授权后请完全退出再重开 My Meeting 生效。若列表里仍只有 Terminal/Xcode，说明 app 是被它们当子进程启动的——请用访达双击 .app 独立运行。")
+                        Text("After granting access, quit and reopen My Meeting completely for it to take effect. If the list still only shows Terminal/Xcode, the app was launched as their child process — please double-click the .app in Finder to run it standalone.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
-                    Button("重新检查") { refresh() }.font(.caption)
+                    Button("Re-check") { refresh() }.font(.caption)
                 }
                 .padding(12)
                 .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))

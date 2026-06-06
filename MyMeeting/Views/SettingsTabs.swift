@@ -47,12 +47,12 @@ struct NotificationsSettingsTab: View {
                 Toggle("Manual Do Not Disturb (suppress non-critical)", isOn: bind(\.manualDndMode))
             }
             SwiftUI.Section {
-                Button("发送测试通知") {
+                Button("Send Test Notification") {
                     Task {
                         switch await model.notifications.showTestNotification() {
-                        case .granted: testMsg = "✅ 已发送测试通知"
-                        case .denied: testMsg = "⚠️ 系统未允许通知。请到 系统设置 → 通知 → My Meeting 打开。"
-                        case .failed: testMsg = "✗ 发送失败"
+                        case .granted: testMsg = "✅ Test notification sent"
+                        case .denied: testMsg = "⚠️ Notifications are not allowed. Open System Settings → Notifications → My Meeting to enable them."
+                        case .failed: testMsg = "✗ Failed to send"
                         }
                     }
                 }
@@ -79,7 +79,7 @@ struct BetaSettingsTab: View {
                 Toggle(isOn: Binding(get: { importBeta }, set: { importBeta = $0; BetaFeatures.importAndRetranscribe = $0 })) {
                     VStack(alignment: .leading) {
                         Text("Audio Import & Re-transcribe  ·  BETA")
-                        Text("导入外部音频文件转录、对已有会议重转录。").font(.caption).foregroundStyle(.secondary)
+                        Text("Import external audio files to transcribe, or re-transcribe existing meetings.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -105,13 +105,13 @@ struct AboutTab: View {
                 LabeledContent("My Meeting", value: version)
                 Button("Check for Updates…") { model.updater.checkForUpdates() }
                     .disabled(!model.updater.canCheckForUpdates)
-                Text("本地优先会议助手 · 录音 / 转写 / AI 摘要").font(.caption).foregroundStyle(.secondary)
+                Text("Local-first meeting assistant · Recording / Transcription / AI summaries").font(.caption).foregroundStyle(.secondary)
             }
             SwiftUI.Section("Privacy / Analytics") {
-                Toggle("允许匿名使用分析（默认关闭）", isOn: Binding(
+                Toggle("Allow anonymous usage analytics (off by default)", isOn: Binding(
                     get: { analytics },
                     set: { analytics = $0; model.analytics.setEnabled($0) }))
-                Text("仅在你开启时采集匿名事件；音频与转录内容永不上传。").font(.caption).foregroundStyle(.secondary)
+                Text("Anonymous events are collected only when you opt in; audio and transcripts are never uploaded.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

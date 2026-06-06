@@ -18,10 +18,10 @@ struct RootView: View {
             TranscriptRecoveryView()
         }
         .task { await model.bootstrap() }
-        .alert("出错了", isPresented: Binding(
+        .alert("Something went wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } })) {
-            Button("好") { model.errorMessage = nil }
+            Button("OK") { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
         }
@@ -35,11 +35,11 @@ struct RootView: View {
             HStack(spacing: 12) {
                 ProgressView().controlSize(.small)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.statusMessage ?? "处理中…").font(.callout)
+                    Text(model.statusMessage ?? "Processing…").font(.callout)
                     if let p { ProgressView(value: p).frame(width: 220) }
                 }
                 if model.importing {
-                    Button("取消") { Task { await model.importService.cancel() } }.controlSize(.small)
+                    Button("Cancel") { Task { await model.importService.cancel() } }.controlSize(.small)
                 }
             }
             .padding(12)

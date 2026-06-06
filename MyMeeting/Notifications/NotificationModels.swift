@@ -52,7 +52,7 @@ struct AppNotification: Codable, Sendable {
     }
     static func meetingReminder(minutesUntil: UInt64, meetingTitle: String?) -> AppNotification {
         let t = meetingTitle.map { "「\($0)」" } ?? ""
-        var n = AppNotification(title: "My Meeting", body: "会议\(t) 还有 \(minutesUntil) 分钟开始", type: .meetingReminder(minutesUntil))
+        var n = AppNotification(title: "My Meeting", body: "Meeting\(t) starts in \(minutesUntil) minutes", type: .meetingReminder(minutesUntil))
         n.priority = .high; n.timeout = .seconds(10); return n
     }
     static func transcriptionComplete(filePath: String?) -> AppNotification {

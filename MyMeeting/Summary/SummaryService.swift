@@ -106,7 +106,7 @@ actor SummaryService {
         }
         // 本地内置 AI（MLX）暂未提供 → 清晰可操作的引导错误（SUM-01 止血，完整版见 Wave 3 §13）
         if kind == .builtinAI {
-            throw SummaryServiceError.unsupportedProvider("本地内置 AI（MLX）尚未提供。请在 设置 → 摘要 选择 Claude / OpenAI / Groq / OpenRouter / Ollama，并填入对应 API Key（Ollama 需本地运行）。")
+            throw SummaryServiceError.unsupportedProvider("The built-in local AI (MLX) is not available yet. Please go to Settings → Summary and choose Claude / OpenAI / Groq / OpenRouter / Ollama, then enter the corresponding API key (Ollama must be running locally).")
         }
         // 云端 key 校验
         switch kind {
@@ -129,7 +129,7 @@ actor SummaryService {
         if kind == .customOpenAI {
             guard let cfg = try? await SettingsRepository(dbPool: dbPool).getCustomOpenAIConfig(),
                   !cfg.endpoint.isEmpty, let url = URL(string: cfg.endpoint) else {
-                throw SummaryServiceError.unsupportedProvider("Custom OpenAI 端点未配置（设置→摘要）")
+                throw SummaryServiceError.unsupportedProvider("Custom OpenAI endpoint is not configured (Settings → Summary)")
             }
             if !cfg.apiKey.isEmpty { _ = Keychain.set(cfg.apiKey, account: "custom-openai") }
             if !cfg.model.isEmpty { effModel = cfg.model }
