@@ -10,6 +10,25 @@ actor DiarizationService {
 
     struct Turn: Sendable { let speaker: String; let start: Double; let end: Double }
 
+    // MARK: - 模型管理（供 设置 → Models 页）
+
+    /// 分离模型是否已下载（模型目录非空）。
+    nonisolated static var isDownloaded: Bool {
+        let dir = DiarizerModels.defaultModelsDirectory()
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        return !items.isEmpty
+    }
+
+    /// 预下载分离模型（带 0~1 进度）。
+    nonisolated static func downloadModels(progress: @escaping @Sendable (Double) -> Void) async throws {
+        _ = try await DiarizerModels.downloadIfNeeded(progressHandler: { p in progress(p.fractionCompleted) })
+    }
+
+    /// 删除已下载的分离模型。
+    nonisolated static func deleteModels() {
+        try? FileManager.default.removeItem(at: DiarizerModels.defaultModelsDirectory())
+    }
+
     private func ensure() async throws -> DiarizerManager {
         if let manager { return manager }
         log.info("downloading/loading diarizer models…")

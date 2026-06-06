@@ -376,6 +376,7 @@ struct ModelsSettingsTab: View {
 
     enum Kind { case whisper, parakeet, qwen }
     @State private var qwenReady: [String: Bool] = [:]
+    @State private var diarizationReady = false
 
     var body: some View {
         Form {
@@ -397,9 +398,41 @@ struct ModelsSettingsTab: View {
                         available: m.status == .available, corrupted: isCorrupted(m.status), kind: .whisper)
                 }
             }
+            SwiftUI.Section("Speaker Diarization") {
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text("Speaker separation model")
+                        Text("FluidAudio · identifies who spoke in a meeting · used by Identify Speakers")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let p = dl.progress["diarization"] {
+                        HStack(spacing: 6) { ProgressView(value: p).frame(width: 90); Text("\(Int(p*100))%").font(.caption).foregroundStyle(.secondary) }
+                    } else if diarizationReady {
+                        Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
+                        Button("Delete", role: .destructive) { deleteDiarization() }
+                    } else {
+                        Button("Download") { downloadDiarization() }.buttonStyle(.borderedProminent).controlSize(.small)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .task { await refresh() }
+    }
+
+    private func downloadDiarization() {
+        dl.progress["diarization"] = 0
+        let state = dl
+        Task {
+            try? await DiarizationService.downloadModels(progress: { p in Task { @MainActor in state.progress["diarization"] = p } })
+            dl.progress["diarization"] = nil
+            diarizationReady = DiarizationService.isDownloaded
+        }
+    }
+    private func deleteDiarization() {
+        DiarizationService.deleteModels()
+        diarizationReady = false
     }
 
     private func isCorrupted(_ s: ParakeetModelStatus) -> Bool { if case .corrupted = s { return true }; return false }
@@ -433,6 +466,7 @@ struct ModelsSettingsTab: View {
         var q: [String: Bool] = [:]
         for m in QwenEngine.catalog { q[m.id] = QwenEngine.isOnDisk(modelId: m.id) }
         qwenReady = q
+        diarizationReady = DiarizationService.isDownloaded
     }
 
     private func download(_ name: String, kind: Kind) {
