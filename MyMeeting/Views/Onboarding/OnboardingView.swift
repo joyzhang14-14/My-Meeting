@@ -83,7 +83,7 @@ struct OnboardingView: View {
             Text("录音需要麦克风权限；采集系统音频需要屏幕录制权限（授权后可能需重启 app 生效）。")
                 .font(.callout).foregroundStyle(.secondary)
             PermissionRow(title: "麦克风", granted: micGranted) { Task { micGranted = await PermissionService.requestMicrophone() } }
-            PermissionRow(title: "屏幕录制（系统音频）", granted: screenGranted) { _ = PermissionService.requestScreenRecording(); refreshPermissions() }
+            PermissionRow(title: "屏幕录制（系统音频）", granted: screenGranted) { Task { _ = await PermissionService.requestScreenRecording(); refreshPermissions() } }
             Button("重新检查") { refreshPermissions() }.font(.caption)
         }.padding()
     }

@@ -77,7 +77,7 @@ final class AppModel {
         await notifications.setConsent(true)
         _ = await notifications.requestAuthorization()
         _ = await PermissionService.requestMicrophone()
-        _ = PermissionService.requestScreenRecording()
+        _ = await PermissionService.requestScreenRecording()
         await refreshModelReady()
         try? await transcription.prewarm()
     }
@@ -169,7 +169,7 @@ final class AppModel {
             errorMessage = "需要麦克风权限。请在 系统设置 → 隐私与安全性 → 麦克风 中允许 My Meeting。"
             return
         }
-        _ = PermissionService.requestScreenRecording()
+        _ = await PermissionService.requestScreenRecording()
         guard await transcription.isModelAvailable() else {
             errorMessage = "尚未下载转录模型。请到 设置 → 模型 下载一个模型。"
             return

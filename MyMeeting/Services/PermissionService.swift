@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreGraphics
+import ScreenCaptureKit
 import OSLog
 
 /// 权限请求（麦克风 TCC + 屏幕录制 TCC）。奠基 §2.5。
@@ -23,10 +24,20 @@ enum PermissionService {
 
     static func screenRecordingGranted() -> Bool { CGPreflightScreenCaptureAccess() }
 
-    /// 触发屏幕录制权限请求（系统弹窗 / 加入 TCC 列表；授权后可能需重启 app 生效）。
+    /// 触发屏幕录制权限请求。
+    /// 本 app 用 ScreenCaptureKit 采集系统音频 → 必须主动调一次 SCShareableContent，
+    /// 系统才会把 app 注册进「屏幕录制」列表并弹窗（仅 CGRequestScreenCaptureAccess 对 SCK 不够）。
+    /// 授权后需重启 app 生效。
     @discardableResult
-    static func requestScreenRecording() -> Bool {
+    static func requestScreenRecording() async -> Bool {
         if CGPreflightScreenCaptureAccess() { return true }
-        return CGRequestScreenCaptureAccess()
+        _ = CGRequestScreenCaptureAccess()   // CGDisplayStream 路径兜底
+        do {
+            _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            return true
+        } catch {
+            log.info("screen recording not granted yet: \(error.localizedDescription, privacy: .public)")
+            return CGPreflightScreenCaptureAccess()
+        }
     }
 }
