@@ -1,10 +1,17 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 录音主页：空闲时居中「录音卡片」；录音/有转写时顶部紧凑状态条 + 转写区铺满。
 /// 全部原生静态布局 + 廉价材质，无持续动画（仅录音时 1 个 symbol 动效）。
 struct RecordingHomeView: View {
     @Environment(AppModel.self) private var model
     @State private var meetingName = ""
+    @State private var showImporter = false
+    @State private var pendingImport: PendingImport?
+
+    private var audioTypes: [UTType] {
+        BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
+    }
 
     var body: some View {
         let rs = model.recordingState
@@ -20,6 +27,10 @@ struct RecordingHomeView: View {
             }
         }
         .navigationTitle("New Recording")
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
+            if case .success(let url) = result { pendingImport = PendingImport(url: url) }
+        }
+        .sheet(item: $pendingImport) { p in ImportAudioDialog(pending: p) }
     }
 
     // MARK: - 空闲：居中录音卡片
@@ -57,6 +68,17 @@ struct RecordingHomeView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+
+                if BetaFeatures.importAndRetranscribe {
+                    Button {
+                        showImporter = true
+                    } label: {
+                        Label("Import Audio", systemImage: "square.and.arrow.down")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).controlSize(.large)
+                    .disabled(model.importing)
+                }
             }
             .padding(28)
             .frame(maxWidth: 440)
