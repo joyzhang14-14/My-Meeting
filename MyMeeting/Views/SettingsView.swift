@@ -79,7 +79,8 @@ struct EngineSettingsTab: View {
     @State private var txModel = AppConstants.defaultParakeetModel
     @State private var cloudKey = ""
     @State private var cloudKeySaved = false
-    @State private var txVocab = ""
+    @State private var vocabTerms: [String] = []
+    @State private var vocabInput = ""
     @State private var txLanguages: Set<String> = []
     @State private var txTranslate = false
     // 音频后端
@@ -171,14 +172,28 @@ struct EngineSettingsTab: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Custom vocabulary", systemImage: "text.book.closed")
                         .font(.subheadline.weight(.semibold))
-                    TextField("e.g. 小王, Acme Corp, Kubernetes, RAG …", text: $txVocab, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .lineLimit(3...6)
-                        .padding(8)
-                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-                        .onChange(of: txVocab) { _, v in Task { await ConfigStore.shared.update { $0.transcription.customVocabulary = v } } }
-                    Text("Names, products, jargon, acronyms (comma-separated) — transcription will favor these.")
+                    HStack(spacing: 8) {
+                        TextField("Add a term, then press Enter or ＋", text: $vocabInput)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { addVocab() }
+                        Button { addVocab() } label: { Image(systemName: "plus") }
+                            .disabled(vocabInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    if !vocabTerms.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(vocabTerms, id: \.self) { term in
+                                HStack(spacing: 4) {
+                                    Text(term).font(.caption)
+                                    Button { removeVocab(term) } label: { Image(systemName: "xmark.circle.fill") }
+                                        .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                    Text("Names, products, jargon, acronyms — transcription will favor these.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 4)
@@ -284,11 +299,37 @@ struct EngineSettingsTab: View {
         }
         if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider; txModel = cfg.model }
         if isCloudTx { cloudKey = ((try? await repo.getTranscriptApiKey(provider: txProvider)) ?? nil) ?? "" }
-        txVocab = ConfigStore.snapshot.transcription.customVocabulary
+        vocabTerms = Self.parseVocab(ConfigStore.snapshot.transcription.customVocabulary)
         txLanguages = Set(ConfigStore.snapshot.transcription.languages)
         let pref = model.languagePreference
         if pref == "auto-translate" { txTranslate = true }
         else if pref != "auto", txLanguages.isEmpty { txLanguages = [pref] }   // 旧单选迁移
+    }
+
+    // MARK: - 自定义词汇（chip 标签式：加一个 / 删一个）
+
+    private static func parseVocab(_ s: String) -> [String] {
+        var seen = Set<String>(); var out: [String] = []
+        for t in s.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "\n" }) {
+            let term = t.trimmingCharacters(in: .whitespaces)
+            if !term.isEmpty, seen.insert(term.lowercased()).inserted { out.append(term) }
+        }
+        return out
+    }
+    private func addVocab() {
+        let term = vocabInput.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty, !vocabTerms.contains(where: { $0.lowercased() == term.lowercased() }) else { vocabInput = ""; return }
+        vocabTerms.append(term)
+        vocabInput = ""
+        persistVocab()
+    }
+    private func removeVocab(_ term: String) {
+        vocabTerms.removeAll { $0 == term }
+        persistVocab()
+    }
+    private func persistVocab() {
+        let joined = vocabTerms.joined(separator: ", ")
+        ConfigStore.shared.update { $0.transcription.customVocabulary = joined }
     }
 
     // MARK: - 语言多选（空/多选=自动检测；选 1=锁定该语言）
