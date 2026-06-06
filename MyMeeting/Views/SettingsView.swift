@@ -80,8 +80,6 @@ struct EngineSettingsTab: View {
     @State private var txModel = AppConstants.defaultParakeetModel
     @State private var cloudKey = ""
     @State private var cloudKeySaved = false
-    @State private var vocabTerms: [String] = []
-    @State private var vocabInput = ""
     // 音频后端
     @State private var backend = AudioBackendStore.shared.current
 
@@ -233,35 +231,7 @@ struct EngineSettingsTab: View {
         }
         if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider; txModel = cfg.model }
         if isCloudTx { cloudKey = ((try? await repo.getTranscriptApiKey(provider: txProvider)) ?? nil) ?? "" }
-        vocabTerms = Self.parseVocab(ConfigStore.snapshot.transcription.customVocabulary)
     }
-
-    // MARK: - 自定义词汇（chip 标签式：加一个 / 删一个）
-
-    private static func parseVocab(_ s: String) -> [String] {
-        var seen = Set<String>(); var out: [String] = []
-        for t in s.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "\n" }) {
-            let term = t.trimmingCharacters(in: .whitespaces)
-            if !term.isEmpty, seen.insert(term.lowercased()).inserted { out.append(term) }
-        }
-        return out
-    }
-    private func addVocab() {
-        let term = vocabInput.trimmingCharacters(in: .whitespaces)
-        guard !term.isEmpty, !vocabTerms.contains(where: { $0.lowercased() == term.lowercased() }) else { vocabInput = ""; return }
-        vocabTerms.append(term)
-        vocabInput = ""
-        persistVocab()
-    }
-    private func removeVocab(_ term: String) {
-        vocabTerms.removeAll { $0 == term }
-        persistVocab()
-    }
-    private func persistVocab() {
-        let joined = vocabTerms.joined(separator: ", ")
-        ConfigStore.shared.update { $0.transcription.customVocabulary = joined }
-    }
-
 
     private func saveSummary() {
         let p = sumProvider, m = sumModel, k = sumKey, ep = sumEndpoint
