@@ -21,6 +21,7 @@ actor VoiceActivityDetector {
     private let preSpeechPadSamples = 16_000 * 300 / 1000   // 300ms
     private let postSpeechPadSamples = 16_000 * 400 / 1000  // 400ms
     private let minSpeechSamples = 16_000 * 250 / 1000      // 250ms
+    private let maxSpeechSamples = 16_000 * 12              // 12s：连续说话/过响(静音判不出)时强制切段，保证增量出字
 
 
     private var buffer: [Float] = []
@@ -75,8 +76,10 @@ actor VoiceActivityDetector {
         } else {
             currentSpeech.append(contentsOf: chunk)
             if p < exitThreshold { silenceFrameRun += 1 } else { silenceFrameRun = 0 }
-            if silenceFrameRun >= redemptionFrames { endSpeech(into: &segments, confidence: 0.9) }
-            if currentSpeech.count > 1_000_000 { log.warning("VAD currentSpeech > 1M samples") }
+            // 静音停顿闭合，或超过最长段强制闭合（连续说话/过响导致静音判不出时仍能增量出字）
+            if silenceFrameRun >= redemptionFrames || currentSpeech.count >= maxSpeechSamples {
+                endSpeech(into: &segments, confidence: 0.9)
+            }
         }
     }
 

@@ -127,8 +127,18 @@ actor QwenEngine: TranscriptionEngine {
             return t
         }
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { return [] }
+        guard !clean.isEmpty, !Self.isRepetitive(clean) else { return [] }   // 丢弃乐音/底噪上的重复幻听（如「呜呜呜…」）
         let end = Double(samples.count) / 16000.0
         return [TranscriptSegment(text: clean, audioStartTime: 0, audioEndTime: end, duration: end, speaker: nil, confidence: nil)]
+    }
+
+    /// 单字符（或两字符）高度重复 → 判为幻听。
+    private static func isRepetitive(_ s: String) -> Bool {
+        let chars = Array(s)
+        guard chars.count >= 8 else { return false }
+        var counts: [Character: Int] = [:]
+        for c in chars where !c.isWhitespace { counts[c, default: 0] += 1 }
+        guard let maxCount = counts.values.max() else { return false }
+        return Double(maxCount) / Double(chars.count) >= 0.6   // 某单字符占比 ≥60%
     }
 }

@@ -16,6 +16,10 @@ struct ProfessionalAudioMixer {
         var sum = [Float](repeating: 0, count: maxLen)
         vDSP_vadd(mic, 1, sys, 1, &sum, 1, vDSP_Length(maxLen))
 
+        // 留 headroom：真实会议里 mic+系统音都响时直接相加会削顶（失真 + 抬高静音底→VAD 切不出段）。
+        // ×0.7 给双源同时说话留余量，再软限幅。
+        var gain: Float = 0.7
+        vDSP_vsmul(sum, 1, &gain, &sum, 1, vDSP_Length(maxLen))
         var lo: Float = -1.0, hi: Float = 1.0
         var out = [Float](repeating: 0, count: maxLen)
         vDSP_vclip(sum, 1, &lo, &hi, &out, 1, vDSP_Length(maxLen))
