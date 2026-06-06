@@ -81,6 +81,7 @@ struct EngineSettingsTab: View {
     @State private var txModel = AppConstants.defaultParakeetModel
     @State private var cloudKey = ""
     @State private var cloudKeySaved = false
+    @State private var vadMode = ConfigStore.snapshot.transcription.vadMode
     // 音频后端
     @State private var backend = AudioBackendStore.shared.current
 
@@ -154,6 +155,14 @@ struct EngineSettingsTab: View {
                     }
                 }
                 Text("Language is chosen on the New Recording card (multi-select to lock the meeting's languages).")
+                    .font(.caption).foregroundStyle(.secondary)
+                Picker("Voice detection", selection: $vadMode) {
+                    Text("Energy (RMS · fast)").tag("rms")
+                    Text("Silero (filters music/noise)").tag("silero")
+                }
+                .onChange(of: vadMode) { _, v in ConfigStore.shared.update { $0.transcription.vadMode = v } }
+                Text(vadMode == "silero" ? "Speech vs music/noise detection — fewer hallucinations on music. Downloads a small model on first use."
+                                         : "Energy-based segmentation — fast, but may transcribe loud music/noise.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
                 if isCloudTx {

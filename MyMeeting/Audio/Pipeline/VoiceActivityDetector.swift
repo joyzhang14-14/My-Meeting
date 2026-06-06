@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import FluidAudio
 
 struct SpeechSegment: Sendable {
     var samples: [Float]
@@ -31,12 +32,35 @@ actor VoiceActivityDetector {
     private var speechStartSample = 0
     private var silenceFrameRun = 0
 
+    // Silero（FluidAudio VadManager）：vadMode=silero 时加载；概率源换成它，能区分语音 vs 音乐/噪声。失败退回 RMS。
+    private let silero: VadManager?
+    private var streamState: VadStreamState?
+
     init(sampleRate: Int, redemptionTimeMs: Int) async throws {
         inputSampleRate = sampleRate
         redemptionFrames = Int(ceil(Double(redemptionTimeMs) / 32.0))
-        // RMS 能量切段（已验证可靠）；Silero 在偏安静录音上漏检严重，已移除。
-        enterThreshold = 0.02
-        exitThreshold = 0.01
+        if ConfigStore.snapshot.transcription.vadMode == "silero",
+           let mgr = try? await VadManager(config: .default) {
+            silero = mgr
+            streamState = await mgr.makeStreamState()
+            enterThreshold = 0.50              // Silero 概率门限
+            exitThreshold = 0.35
+            log.info("VAD: Silero 已加载")
+        } else {
+            silero = nil
+            enterThreshold = 0.02              // RMS 能量门限
+            exitThreshold = 0.01
+        }
+    }
+
+    /// 概率源：Silero（区分语音/音乐）优先，失败或未启用退回 RMS 能量。
+    private func probability(_ chunk: [Float]) async -> Float {
+        guard let silero, let st = streamState else { return DSP.rms(chunk) }
+        do {
+            let r = try await silero.processStreamingChunk(chunk, state: st)
+            streamState = r.state
+            return r.probability
+        } catch { return DSP.rms(chunk) }
     }
 
     func process(_ samples: [Float]) async throws -> [SpeechSegment] {
@@ -46,7 +70,7 @@ actor VoiceActivityDetector {
         while buffer.count >= vadChunkSize {
             let chunk = Array(buffer.prefix(vadChunkSize))
             buffer.removeFirst(vadChunkSize)
-            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
+            step(chunk: chunk, p: await probability(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         return segments
@@ -58,7 +82,7 @@ actor VoiceActivityDetector {
             var chunk = buffer
             if chunk.count < vadChunkSize { chunk += [Float](repeating: 0, count: vadChunkSize - chunk.count) }
             buffer.removeAll()
-            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
+            step(chunk: chunk, p: await probability(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         if inSpeech { endSpeech(into: &segments, confidence: 0.8) }

@@ -70,6 +70,7 @@ struct Config: Codable, Sendable, Equatable {
         var language = "auto-translate"
         var customVocabulary = ""           // 逗号/换行分隔的术语，转写时偏置
         var languages: [String] = []        // 多选语言（空=用单选 language）
+        var vadMode = "rms"                 // 切音模型：rms(能量,默认) | silero(语音检测,能滤音乐/噪声)
         init() {}
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self); let def = Self()
@@ -78,6 +79,7 @@ struct Config: Codable, Sendable, Equatable {
             language = try c.decodeIfPresent(String.self, forKey: .language) ?? def.language
             customVocabulary = try c.decodeIfPresent(String.self, forKey: .customVocabulary) ?? def.customVocabulary
             languages = try c.decodeIfPresent([String].self, forKey: .languages) ?? def.languages
+            vadMode = try c.decodeIfPresent(String.self, forKey: .vadMode) ?? def.vadMode
         }
     }
 
