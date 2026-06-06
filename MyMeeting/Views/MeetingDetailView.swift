@@ -18,6 +18,12 @@ struct MeetingDetailView: View {
     @State private var folderPath: String?
     @State private var editingSummary = false
     @State private var summaryDraft: SummaryResponse?
+    // 摘要选项（拼进 prompt context）
+    @State private var sumLang = ""                       // 输出语言(空=随录音/原文)
+    @State private var sumDesc = ""                       // 简单描述
+    @State private var sumParticipants: [String] = []     // 参会人
+    @State private var participantInput = ""
+    @State private var showSummaryOptions = false
 
     // 标题编辑
     @State private var editingTitle = false
@@ -211,6 +217,48 @@ struct MeetingDetailView: View {
 
     @ViewBuilder
     private func summaryTab(_ d: MeetingDetails) -> some View {
+        DisclosureGroup("Summary options", isExpanded: $showSummaryOptions) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Output language").font(.caption).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
+                    Picker("", selection: $sumLang) {
+                        Text("As spoken").tag("")
+                        ForEach(Languages.long.filter { $0.code != "auto" && $0.code != "auto-translate" }) { Text($0.name).tag($0.code) }
+                    }.labelsHidden().fixedSize()
+                    Spacer()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Brief description (optional · improves accuracy)").font(.caption).foregroundStyle(.secondary)
+                    TextField("e.g. weekly product sync about the new launch", text: $sumDesc, axis: .vertical)
+                        .lineLimit(1...3).textFieldStyle(.roundedBorder)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Participants (optional)").font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        TextField("Add a name, then press Enter", text: $participantInput)
+                            .textFieldStyle(.roundedBorder).onSubmit { addParticipant() }
+                        Button { addParticipant() } label: { Image(systemName: "plus") }
+                            .disabled(participantInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    if !sumParticipants.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(sumParticipants, id: \.self) { p in
+                                HStack(spacing: 4) {
+                                    Text(p).font(.caption)
+                                    Button { sumParticipants.removeAll { $0 == p } } label: { Image(systemName: "xmark.circle.fill") }
+                                        .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.accentColor.opacity(0.15), in: Capsule()).foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .font(.subheadline)
+
         HStack {
             if generating {
                 Button(role: .destructive) { Task { await model.summary.cancel(meetingID: meetingID); generating = false } }
@@ -240,6 +288,24 @@ struct MeetingDetailView: View {
             else if let e = summaryError { InlineBanner(kind: .error, text: e) }
             else if !generating { InlineBanner(kind: .info, text: "No summary yet.") }
         }
+    }
+
+    private func addParticipant() {
+        let n = participantInput.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, !sumParticipants.contains(n) else { participantInput = ""; return }
+        sumParticipants.append(n); participantInput = ""
+    }
+
+    /// 把三字段拼成 prompt context（空字段跳过）。
+    private func summaryContext() -> String {
+        var lines: [String] = []
+        if !sumLang.isEmpty {
+            lines.append("Write the summary primarily in \(Languages.name(for: sumLang)). Keep technical terms, product names and proper nouns in their original language when a translation would be inaccurate.")
+        }
+        let desc = sumDesc.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !desc.isEmpty { lines.append("Meeting context: \(desc)") }
+        if !sumParticipants.isEmpty { lines.append("Participants: \(sumParticipants.joined(separator: ", ")).") }
+        return lines.joined(separator: "\n")
     }
 
     private func saveSummaryEdits() {
@@ -331,7 +397,7 @@ struct MeetingDetailView: View {
         summaryError = nil
         tab = .summary
         let text = d.transcripts.map(\.text).joined(separator: "\n")
-        await model.generateSummary(meetingID: meetingID, transcriptText: text)
+        await model.generateSummary(meetingID: meetingID, transcriptText: text, context: summaryContext())
         for _ in 0..<180 {
             if !generating { break }   // Stop 被按
             try? await Task.sleep(for: .seconds(1))

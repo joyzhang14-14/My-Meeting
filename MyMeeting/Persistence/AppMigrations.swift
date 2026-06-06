@@ -184,13 +184,20 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
-    // 13) speakers 声纹库（跨会议复用：name + 256 维 embedding BLOB）
+    // 13) speakers 声纹库（跨会议复用：name + embedding BLOB）
     migrator.registerMigration("20260606020000_create_speakers") { db in
         try db.create(table: "speakers") { t in
             t.column("id", .text).primaryKey()
             t.column("name", .text).notNull()
             t.column("embedding", .blob).notNull()
             t.column("created_at", .text).notNull()
+        }
+    }
+
+    // 14) speakers += model（声纹由哪个嵌入模型生成；换模型→维度变→只匹配同模型声纹）
+    migrator.registerMigration("20260606030000_add_speaker_model") { db in
+        try db.alter(table: "speakers") { t in
+            t.add(column: "model", .text).defaults(to: "fluidaudio")
         }
     }
 

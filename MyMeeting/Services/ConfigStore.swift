@@ -32,12 +32,14 @@ struct Config: Codable, Sendable, Equatable {
         var showInMenuBar = true
         var retentionDays = 0          // 0 = 永不删
         var customIconPath = ""
+        var speakerModel = "fluidaudio"   // fluidaudio(多语言,默认) / en_campplus / zh_campplus / zh_eres2netv2
         init() {}
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self); let def = Self()
             showInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? def.showInMenuBar
             retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? def.retentionDays
             customIconPath = try c.decodeIfPresent(String.self, forKey: .customIconPath) ?? def.customIconPath
+            speakerModel = try c.decodeIfPresent(String.self, forKey: .speakerModel) ?? def.speakerModel
         }
     }
 

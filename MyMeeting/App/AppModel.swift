@@ -433,7 +433,7 @@ final class AppModel {
         guard samples.count >= 16_000 * 3 else { throw AudioError.configurationError }   // 至少 3s 有效音频
         trainingProgress = 0.85
         let vec = try await speakerService.extractEmbedding(samples16k: samples)
-        let profile = SpeakerProfile(name: name, vector: vec, createdAt: ISO8601DateFormatter().string(from: Date()))
+        let profile = SpeakerProfile(name: name, vector: vec, model: ConfigStore.snapshot.general.speakerModel, createdAt: ISO8601DateFormatter().string(from: Date()))
         try await SpeakerRepository(dbPool: dbPool).upsert(profile)
     }
 
@@ -445,7 +445,7 @@ final class AppModel {
         guard samples.count >= 16_000 else { throw AudioError.configurationError }
         trainingProgress = 0.7
         let vec = try await speakerService.extractEmbedding(samples16k: samples)
-        let profile = SpeakerProfile(name: name, vector: vec, createdAt: ISO8601DateFormatter().string(from: Date()))
+        let profile = SpeakerProfile(name: name, vector: vec, model: ConfigStore.snapshot.general.speakerModel, createdAt: ISO8601DateFormatter().string(from: Date()))
         try await SpeakerRepository(dbPool: dbPool).upsert(profile)
     }
 
@@ -471,14 +471,15 @@ final class AppModel {
 
     // MARK: - 摘要
 
-    func generateSummary(meetingID: String, transcriptText: String) async {
+    func generateSummary(meetingID: String, transcriptText: String, context: String = "") async {
         errorMessage = nil
         statusMessage = "Generating summary…"
         defer { statusMessage = nil }
         let cfg = try? await SettingsRepository(dbPool: dbPool).getModelConfig()
         let provider = cfg?.provider ?? "claude"
         let modelName = cfg?.model ?? "claude-sonnet-4-6"
-        _ = try? await summary.process(meetingID: meetingID, text: transcriptText, provider: provider, modelName: modelName)
+        _ = try? await summary.process(meetingID: meetingID, text: transcriptText, provider: provider,
+                                       modelName: modelName, customPrompt: context)   // 用户三字段拼成的 context 进 prompt
         analytics.trackSummaryGenerated(provider: provider)
     }
 

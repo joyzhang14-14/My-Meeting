@@ -7,12 +7,17 @@ import OSLog
 actor SpeakerIdentificationService {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "speaker.id")
     private let diarizer = DiarizationService()
+    private let onnx = OnnxDiarizationService()
     private var inProgress = false
     var isInProgress: Bool { inProgress }
 
-    /// 提取声纹（训练用，透传 DiarizationService）。
+    private var speakerModel: String { ConfigStore.snapshot.general.speakerModel }
+
+    /// 提取声纹（训练用）：按当前说话人模型路由 FluidAudio / ONNX。
     func extractEmbedding(samples16k: [Float]) async throws -> [Float] {
-        try await diarizer.extractEmbedding(samples16k: samples16k)
+        let m = speakerModel
+        if m == "fluidaudio" { return try await diarizer.extractEmbedding(samples16k: samples16k) }
+        return try await onnx.extractEmbedding(samples16k: samples16k, choice: m)
     }
 
     /// 被动标注训练：从某会议里指定说话人标签的所有发言提取声纹并存库（同名则更新）。
@@ -28,10 +33,11 @@ actor SpeakerIdentificationService {
             if s < e { samples.append(contentsOf: all[s..<e]) }
         }
         guard samples.count >= 16_000 else { return }   // <1s 不够建档
-        let vec = try await diarizer.extractEmbedding(samples16k: samples)
+        let m = speakerModel
+        let vec = try await extractEmbedding(samples16k: samples)
         let repo = SpeakerRepository(dbPool: dbPool)
         let existing = try await repo.byName(name)
-        let profile = SpeakerProfile(id: existing?.id ?? "speaker-\(UUID().uuidString)", name: name, vector: vec,
+        let profile = SpeakerProfile(id: existing?.id ?? "speaker-\(UUID().uuidString)", name: name, vector: vec, model: m,
                                      createdAt: existing?.createdAt ?? ISO8601DateFormatter().string(from: Date()))
         try await repo.upsert(profile)
     }
@@ -54,12 +60,16 @@ actor SpeakerIdentificationService {
         progress(5, "Decoding audio")
         let samples = try AudioDecoder.decode16kMono(url: audio)
         // 已知声纹（会前选中的，或全部）→ 匹配到的段直接显示真名
+        let m = speakerModel
         let profiles = try await SpeakerRepository(dbPool: dbPool).all()
         let known = profiles
+            .filter { $0.model == m }   // 只匹配同模型声纹（维度一致）
             .filter { expectedSpeakerIDs == nil || expectedSpeakerIDs!.contains($0.id) }
             .map { DiarizationService.Known(id: $0.id, name: $0.name, vector: $0.vector) }
         progress(20, "Identifying speakers (first run downloads a model)")
-        let turns = try await diarizer.diarize(samples16k: samples, known: known)
+        let turns: [DiarizationService.Turn]
+        if m == "fluidaudio" { turns = try await diarizer.diarize(samples16k: samples, known: known) }
+        else { turns = try await onnx.diarize(samples16k: samples, choice: m, known: known) }
         guard !turns.isEmpty else { return 0 }
 
         progress(85, "Assigning speakers")
