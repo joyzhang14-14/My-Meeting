@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import GRDB
 
 /// 会议详情：标题可编辑 + 转写/摘要/笔记分页 + 音频回放 + 复制/导出。
 struct MeetingDetailView: View {
@@ -42,13 +43,16 @@ struct MeetingDetailView: View {
     // Re-transcribe：分词器(VAD)选择 + 选项折叠
     @State private var reVad = ConfigStore.snapshot.transcription.vadMode
     @State private var showTranscriptOptions = false
+    // 实时刷新：观察该会议的 transcripts/summary/meeting 行，任何写入自动重载（无需切换界面）
+    @State private var observation: AnyDatabaseCancellable?
 
     var body: some View {
         Group {
             if let d = details { content(d) }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
-        .task(id: meetingID) { await load() }
+        .task(id: meetingID) { await load(); startObserving() }
+        .onDisappear { observation?.cancel(); observation = nil }
         .navigationTitle(details?.title ?? "Meeting")
         .toolbar {
             ToolbarItem {
@@ -430,6 +434,27 @@ struct MeetingDetailView: View {
         else { player.reset() }   // 无音频会议(导入/缺folder)：清空播放器，别显示上一条的残留
         await loadSummary()
         await loadNotes()
+    }
+
+    /// 观察本会议相关表的写入 → 自动重载（re-identify / 重命名说话人 / 生成摘要 / 重转录都实时反映）。
+    private func startObserving() {
+        observation?.cancel()
+        let mid = meetingID
+        let obs = ValueObservation.tracking { db -> Int in   // 返回值无所谓，GRDB 默认按区域变化通知（不去重）
+            let a = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM transcripts WHERE meeting_id = :m", arguments: ["m": mid]) ?? 0
+            let b = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM summary_processes WHERE meeting_id = :m", arguments: ["m": mid]) ?? 0
+            let c = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetings WHERE id = :m", arguments: ["m": mid]) ?? 0
+            return a + b + c
+        }
+        observation = obs.start(in: model.dbPool, scheduling: .async(onQueue: .main),
+            onError: { _ in },
+            onChange: { _ in Task { @MainActor in await observedRefresh() } })
+    }
+
+    /// 观察触发的轻量刷新：重载转写+标题+摘要；不动用户正在编辑的摘要/笔记。
+    private func observedRefresh() async {
+        details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
+        if !editingSummary { await loadSummary() }
     }
 
     private func loadNotes() async {
