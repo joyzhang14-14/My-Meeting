@@ -1,6 +1,5 @@
 import Foundation
 import OSLog
-import FluidAudio
 
 struct SpeechSegment: Sendable {
     var samples: [Float]
@@ -10,7 +9,7 @@ struct SpeechSegment: Sendable {
 }
 
 /// 连续语音活动检测（对应 vad.rs::ContinuousVadProcessor）。
-/// 概率源优先 FluidAudio VadManager（Silero CoreML/ANE）；模型未就绪退化为 RMS 能量门限。
+/// vadMode=silero 时概率源用裸 ONNX Silero v5（移植自 My-Portrait）；否则/未就绪用 RMS 能量门限。
 actor VoiceActivityDetector {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "audio.vad")
     private let inputSampleRate: Int
@@ -32,35 +31,29 @@ actor VoiceActivityDetector {
     private var speechStartSample = 0
     private var silenceFrameRun = 0
 
-    // Silero（FluidAudio VadManager）：vadMode=silero 时加载；概率源换成它，能区分语音 vs 音乐/噪声。失败退回 RMS。
-    private let silero: VadManager?
-    private var streamState: VadStreamState?
+    // Silero（裸 ONNX silero_vad.onnx，移植自 My-Portrait）：vadMode=silero 时加载，区分语音 vs 音乐/噪声。失败退回 RMS。
+    private var sileroVAD: SileroVAD?
 
     init(sampleRate: Int, redemptionTimeMs: Int) async throws {
         inputSampleRate = sampleRate
         redemptionFrames = Int(ceil(Double(redemptionTimeMs) / 32.0))
         if ConfigStore.snapshot.transcription.vadMode == "silero",
-           let mgr = try? await VadManager(config: .default) {
-            silero = mgr
-            streamState = await mgr.makeStreamState()
+           let path = try? await SpeakerOnnxModelStore.shared.path(for: .vadSilero),
+           let vad = try? SileroVAD(modelPath: path.path) {
+            sileroVAD = vad
             enterThreshold = 0.50              // Silero 概率门限
             exitThreshold = 0.35
-            log.info("VAD: Silero 已加载")
+            log.info("VAD: Silero (ONNX) 已加载")
         } else {
-            silero = nil
+            sileroVAD = nil
             enterThreshold = 0.02              // RMS 能量门限
             exitThreshold = 0.01
         }
     }
 
-    /// 概率源：Silero（区分语音/音乐）优先，失败或未启用退回 RMS 能量。
-    private func probability(_ chunk: [Float]) async -> Float {
-        guard let silero, let st = streamState else { return DSP.rms(chunk) }
-        do {
-            let r = try await silero.processStreamingChunk(chunk, state: st)
-            streamState = r.state
-            return r.probability
-        } catch { return DSP.rms(chunk) }
+    /// 概率源：Silero ONNX（区分语音/音乐）优先，未启用/未就绪退回 RMS 能量。
+    private func probability(_ chunk: [Float]) -> Float {
+        sileroVAD?.probability(chunk) ?? DSP.rms(chunk)
     }
 
     func process(_ samples: [Float]) async throws -> [SpeechSegment] {
@@ -70,7 +63,7 @@ actor VoiceActivityDetector {
         while buffer.count >= vadChunkSize {
             let chunk = Array(buffer.prefix(vadChunkSize))
             buffer.removeFirst(vadChunkSize)
-            step(chunk: chunk, p: await probability(chunk), into: &segments)
+            step(chunk: chunk, p: probability(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         return segments
@@ -82,7 +75,7 @@ actor VoiceActivityDetector {
             var chunk = buffer
             if chunk.count < vadChunkSize { chunk += [Float](repeating: 0, count: vadChunkSize - chunk.count) }
             buffer.removeAll()
-            step(chunk: chunk, p: await probability(chunk), into: &segments)
+            step(chunk: chunk, p: probability(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         if inSpeech { endSpeech(into: &segments, confidence: 0.8) }

@@ -7,6 +7,7 @@ enum SpeakerOnnxModel: Sendable {
     case embedding                     // 英文 wespeaker CAM++（VoxCeleb，512 维）默认
     case embeddingZhCampp              // 中文 3D-Speaker CAM++（zh-cn，192 维）
     case embeddingZhEres2              // 中文 3D-Speaker ERes2NetV2（zh-cn，192 维，略强）
+    case vadSilero                     // Silero VAD v5（语音活动检测，切音用）
 
     var filename: String {
         switch self {
@@ -14,6 +15,7 @@ enum SpeakerOnnxModel: Sendable {
         case .embedding:        return "wespeaker_en_voxceleb_CAM++.onnx"
         case .embeddingZhCampp: return "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx"
         case .embeddingZhEres2: return "3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx"
+        case .vadSilero:        return "silero_vad.onnx"
         }
     }
     var url: String {
@@ -23,6 +25,8 @@ enum SpeakerOnnxModel: Sendable {
         case .embeddingZhCampp, .embeddingZhEres2:
             // release tag 拼写就是 recongition（上游笔误）
             return "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/\(filename)"
+        case .vadSilero:
+            return "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx"
         }
     }
 
