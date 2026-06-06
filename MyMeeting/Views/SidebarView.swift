@@ -6,6 +6,8 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var showImporter = false
     @State private var deleteTarget: Meeting?
+    @State private var renameTarget: Meeting?
+    @State private var renameText = ""
 
     private var audioTypes: [UTType] {
         BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
@@ -65,6 +67,12 @@ struct SidebarView: View {
                     .buttonStyle(.plain)
                     .listRowBackground(model.selectedMeetingID == m.id ? Color.accentColor.opacity(0.15) : Color.clear)
                     .contextMenu {
+                        Button { renameTarget = m; renameText = m.title } label: { Label("Rename", systemImage: "pencil") }
+                        Button {
+                            if let p = m.folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
+                        } label: { Label("Open Folder", systemImage: "folder") }
+                        .disabled(m.folderPath == nil)
+                        Divider()
                         Button(role: .destructive) { deleteTarget = m } label: { Label("Delete", systemImage: "trash") }
                     }
                 }
@@ -82,6 +90,19 @@ struct SidebarView: View {
                     if ok { url.stopAccessingSecurityScopedResource() }
                 }
             }
+        }
+        .sheet(item: $renameTarget) { m in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("重命名会议").font(.headline)
+                TextField("标题", text: $renameText).textFieldStyle(.roundedBorder).frame(width: 320)
+                    .onSubmit { commitRename(m) }
+                HStack {
+                    Spacer()
+                    Button("取消") { renameTarget = nil }
+                    Button("保存") { commitRename(m) }.buttonStyle(.borderedProminent)
+                        .disabled(renameText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }.padding(20)
         }
         .confirmationDialog("删除会议「\(deleteTarget?.title ?? "")」？此操作不可撤销。",
                             isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
@@ -102,6 +123,12 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .listRowBackground(selected ? Color.accentColor.opacity(0.15) : Color.clear)
+    }
+
+    private func commitRename(_ m: Meeting) {
+        let t = renameText
+        Task { await model.renameMeeting(m.id, to: t) }
+        renameTarget = nil
     }
 
     private func prettyDate(_ iso: String) -> String {
