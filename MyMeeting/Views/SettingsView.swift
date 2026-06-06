@@ -44,6 +44,8 @@ struct EngineSettingsTab: View {
     @State private var sumKey = ""
     @State private var sumEndpoint = ""
     @State private var sumSaved = false
+    @State private var sumModels: [LLMModelInfo] = []
+    @State private var loadingModels = false
     // 转写
     @State private var txProvider = "parakeet"
     @State private var cloudKey = ""
@@ -70,7 +72,7 @@ struct EngineSettingsTab: View {
                 if sumProvider == "custom-openai" {
                     TextField("Endpoint (OpenAI-compatible, e.g. https://host/v1)", text: $sumEndpoint)
                 }
-                TextField("Model", text: $sumModel)
+                modelRow
                 if sumProvider != "ollama" && sumProvider != "builtin-ai" {
                     SecureField("API Key", text: $sumKey)
                 }
@@ -109,8 +111,11 @@ struct EngineSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .task { await load() }
-        .onChange(of: sumProvider) { _, _ in sumSaved = false }
+        .task { await load(); await loadSummaryModels() }
+        .onChange(of: sumProvider) { _, _ in
+            sumSaved = false
+            Task { await loadSummaryModels(selectFirstIfInvalid: true) }
+        }
         .onChange(of: txProvider) { _, new in
             cloudKeySaved = false
             saveTxProvider(new)
@@ -126,6 +131,55 @@ struct EngineSettingsTab: View {
         case "localWhisper": return "Local CoreML/ANE, high accuracy, supports translation."
         case "elevenlabs", "assemblyai", "deepgram": return "Cloud streaming (WebSocket). Requires an API key and internet."
         default: return "Local CoreML/ANE, 120-190× realtime, multilingual."
+        }
+    }
+
+    // MARK: - 模型选择（跟随 provider 拉取可用模型；拉不到则手填）
+
+    @ViewBuilder
+    private var modelRow: some View {
+        HStack {
+            if sumModels.isEmpty {
+                TextField("Model", text: $sumModel)   // custom/builtin 或未配 key → 手填
+            } else {
+                Picker("Model", selection: $sumModel) {
+                    ForEach(modelOptions, id: \.self) { id in
+                        Text(displayName(for: id)).tag(id)
+                    }
+                }
+            }
+            if loadingModels {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { Task { await loadSummaryModels() } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Fetch available models")
+            }
+        }
+    }
+
+    /// 当前已保存模型若不在拉取列表里也保留它，避免下拉选不中。
+    private var modelOptions: [String] {
+        var ids = sumModels.map(\.id)
+        if !sumModel.isEmpty, !ids.contains(sumModel) { ids.insert(sumModel, at: 0) }
+        return ids
+    }
+    private func displayName(for id: String) -> String {
+        sumModels.first(where: { $0.id == id })?.displayName ?? id
+    }
+
+    /// 按当前 provider 拉可用模型。custom-openai/builtin-ai 无法列出 → 清空走手填。
+    private func loadSummaryModels(selectFirstIfInvalid: Bool = false) async {
+        guard let kind = ProviderKind.from(sumProvider),
+              let prov = ProviderRegistry().provider(for: kind) else {
+            sumModels = []
+            return
+        }
+        loadingModels = true
+        defer { loadingModels = false }
+        let fetched = (try? await prov.listModels()) ?? []
+        sumModels = fetched.sorted { ($0.displayName ?? $0.id).lowercased() < ($1.displayName ?? $1.id).lowercased() }
+        if selectFirstIfInvalid, !sumModels.isEmpty, !sumModels.contains(where: { $0.id == sumModel }) {
+            sumModel = sumModels.first!.id
         }
     }
 
