@@ -149,6 +149,7 @@ actor SummaryService {
             chunks = [text]
         }
         var allJSON: [String] = []
+        var lastError: Error?
         let schema = JSONSchema.forSummaryResponse()
         for c in chunks {
             do {
@@ -160,10 +161,13 @@ actor SummaryService {
                 }
                 if let d = try? JSONEncoder().encode(resp), let s = String(data: d, encoding: .utf8) { allJSON.append(s) }
             } catch {
+                lastError = error
                 log.error("chunk failed: \(error.localizedDescription, privacy: .public)")
                 continue
             }
         }
+        // 全失败时把真实错误抛出去（否则 UI 只看到泛泛的 "No chunks…"）
+        if allJSON.isEmpty, let lastError { throw lastError }
         return (chunks.count, allJSON)
     }
 
@@ -184,12 +188,22 @@ actor SummaryService {
 
     private func buildPrompt(chunk: String, customPrompt: String) -> String {
         """
-        You are given a chunk of a meeting transcript. Extract information into the required JSON structure. \
-        If a category has no content in this chunk, return an empty list for its 'blocks'. Output ONLY JSON.
+        You are given a chunk of a meeting transcript. Extract information into the EXACT JSON structure below. \
+        Output ONLY raw JSON — no prose, no explanation, no markdown code fences.
 
-        Block.type must be one of: 'text' (paragraph), 'bullet' (list item), 'heading1' (major heading), \
-        'heading2' (minor heading). Block.color is 'gray' (secondary) or '' (default). \
-        People should always be output; each person formatted like "Person Name (Role, Details)".
+        Use exactly these top-level keys:
+        {
+          "MeetingName": "short meeting title",
+          "People": {"title": "People", "blocks": [{"id": "1", "type": "bullet", "content": "Name (Role, Details)", "color": ""}]},
+          "SessionSummary": {"title": "Session Summary", "blocks": []},
+          "CriticalDeadlines": {"title": "Critical Deadlines", "blocks": []},
+          "KeyItemsDecisions": {"title": "Key Items & Decisions", "blocks": []},
+          "ImmediateActionItems": {"title": "Immediate Action Items", "blocks": []},
+          "NextSteps": {"title": "Next Steps", "blocks": []},
+          "MeetingNotes": {"meeting_name": "same as MeetingName", "sections": [{"title": "Section title", "blocks": []}]}
+        }
+        Each block is {"id": string, "type": one of "text"|"bullet"|"heading1"|"heading2", "content": string, "color": "" or "gray"}.
+        If a category has no content, give it an empty "blocks" list. People should always be filled in.
 
         Transcript:
         ---
@@ -203,7 +217,7 @@ actor SummaryService {
         \(customPrompt)
         ---
 
-        Output ONLY JSON.
+        Output ONLY raw JSON matching the structure above.
         """
     }
 
