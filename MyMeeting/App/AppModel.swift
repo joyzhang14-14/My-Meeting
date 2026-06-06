@@ -405,6 +405,9 @@ final class AppModel {
     let trainingRecorder = VoiceTrainingRecorder()
     var trainingProgress: Double?
 
+    /// 用户点 Done → 提前结束训练录音。
+    func stopTraining() async { await trainingRecorder.requestStop() }
+
     func enrolledSpeakers() async -> [SpeakerProfile] {
         (try? await SpeakerRepository(dbPool: dbPool).all()) ?? []
     }

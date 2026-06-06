@@ -55,7 +55,7 @@ struct TrainingSettingsTab: View {
     private func reload() async { speakers = await model.enrolledSpeakers() }
 }
 
-/// 添加声纹：录 30s 或导入文件。
+/// Voice training (ported from My-Portrait): name → Start training → read the passage for ~30s → extract.
 struct AddSpeakerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -64,55 +64,84 @@ struct AddSpeakerSheet: View {
     @State private var importing = false
     @State private var error: String?
 
-    private let passage = """
-    请用平常说话的语气，朗读下面这段话大约 30 秒：
+    // Reading passage — same as My-Portrait.
+    private let passage = "The morning light moved slowly across the kitchen floor. I poured a cup of coffee and watched the rain trace thin lines down the window. Somewhere outside a dog barked twice, then the street was quiet again. Days like this feel unhurried, as if the clock had quietly agreed to wait for me."
 
-    今天的会议主要讨论项目的进度安排和下一步计划。我们需要确认每个人负责的部分，并在本周内完成各自的任务。如果遇到问题，请及时同步，方便大家一起解决。谢谢大家的配合，希望这次合作顺利完成。
-    """
+    private var recording: Bool { model.trainingProgress != nil }
+    private var processing: Bool { (model.trainingProgress ?? 0) >= 0.7 }
+    private var secondsLeft: Int {
+        let p = min(model.trainingProgress ?? 0, 0.7)
+        return max(0, 30 - Int((p / 0.7) * 30))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Add a voice").font(.title2.bold())
-            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
-
-            Text("Read this aloud for ~30 seconds:").font(.subheadline.weight(.semibold))
-            ScrollView { Text(passage).font(.callout).frame(maxWidth: .infinity, alignment: .leading) }
-                .frame(height: 130).padding(10)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-
-            if let p = model.trainingProgress {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Recording… keep reading").font(.caption).foregroundStyle(.secondary)
-                    ProgressView(value: p)
-                }
-            }
-            if let error { Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
-
-            HStack {
-                Button { record() } label: { Label("Record 30s", systemImage: "record.circle") }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || model.trainingProgress != nil)
-                Button { importing = true } label: { Label("Import file", systemImage: "square.and.arrow.down") }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || model.trainingProgress != nil)
+        VStack(spacing: 16) {
+            HStack(spacing: 8) {
+                Image(systemName: "mic.badge.plus").foregroundStyle(.purple)
+                Text("Voice Training").font(.title2.bold())
                 Spacer()
-                Button("Cancel") { dismiss() }
             }
+            if recording { recordingView } else { idleView }
+            if let error { Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(20).frame(width: 470)
+        .padding(24).frame(width: 460)
         .fileImporter(isPresented: $importing, allowedContentTypes: audioTypes) { result in
             if case .success(let url) = result { importFile(url) }
         }
     }
 
+    // Idle: name + description + actions.
+    private var idleView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Read a short passage aloud for ~30 seconds. My Meeting will briefly turn on your microphone for the training session and turn it back off when it's done.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Text("Speaker name").foregroundStyle(.secondary)
+                TextField("e.g. Louis", text: $name).textFieldStyle(.roundedBorder)
+            }
+            HStack {
+                Button { start() } label: { Label("Start training", systemImage: "mic.fill") }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button { importing = true } label: { Label("Import file", systemImage: "square.and.arrow.down") }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                Spacer()
+                Button("Cancel") { dismiss() }
+            }
+        }
+    }
+
+    // Recording: read the passage + live countdown; or extracting.
+    private var recordingView: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 6) {
+                Circle().fill(.red).frame(width: 8, height: 8)
+                Text(processing ? "processing" : "recording · \(30 - secondsLeft)s")
+                    .font(.caption.monospaced()).foregroundStyle(.secondary)
+            }
+            if processing {
+                ProgressView()
+                Text("Extracting voice signature…").font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("Read this aloud").font(.headline)
+                Text(passage).font(.callout).multilineTextAlignment(.center)
+                    .foregroundStyle(.primary.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                Text("\(secondsLeft)")
+                    .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+                Button("Done") { Task { await model.stopTraining() } }.buttonStyle(.borderedProminent)
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
     private var audioTypes: [UTType] {
         BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
     }
-    private func record() {
+    private func start() {
         error = nil
         let n = name
         Task {
             do { try await model.enrollByRecording(name: n); await onDone(); dismiss() }
-            catch { self.error = "Recording failed: \(error.localizedDescription) — check microphone permission." }
+            catch { self.error = "Training failed: \(error.localizedDescription) — check microphone permission." }
         }
     }
     private func importFile(_ url: URL) {
