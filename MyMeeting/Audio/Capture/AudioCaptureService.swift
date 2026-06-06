@@ -12,7 +12,7 @@ actor AudioCaptureService {
     /// 启动麦克风（必选）+ 系统音频（可选），把 chunk 转发到 sink。
     func startStreams(mic micDevice: AudioDevice?, system sysDevice: AudioDevice?,
                       sink: AsyncStream<AudioChunk>.Continuation) async throws {
-        try await mic.start()
+        try await mic.start(device: micDevice)
         let micChunks = mic.chunks
         forwardTasks.append(Task { for await c in micChunks { sink.yield(c) } })
 

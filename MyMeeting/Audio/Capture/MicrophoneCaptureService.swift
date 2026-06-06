@@ -68,10 +68,13 @@ actor MicrophoneCaptureService {
     var isRunning: Bool { isRunningFlag }
     func setPaused(_ p: Bool) { processor?.paused = p }
 
-    func start() async throws {
+    private var boundDevice: AudioDevice?
+
+    func start(device: AudioDevice? = nil) async throws {
         guard engine == nil, !starting else { return }
         starting = true
         defer { starting = false }
+        boundDevice = device
         let granted = await AVCaptureDevice.requestAccess(for: .audio)
         guard granted else { log.error("microphone permission denied"); return }
         try configureEngineAndStartTap()
@@ -95,6 +98,8 @@ actor MicrophoneCaptureService {
         let engine = AVAudioEngine()
         self.engine = engine
         let inputNode = engine.inputNode
+        // 绑定输入设备：必须在读 outputFormat / installTap 之前（之后 AU 已 initialize 再改无效）。
+        bindInputDevice(inputNode: inputNode)
 
         let inputFormat = inputNode.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
@@ -129,14 +134,56 @@ actor MicrophoneCaptureService {
         tapInstalled = true
     }
 
-    /// 蓝牙输入用 8192 吸收抖动，否则 4096。
+    /// 蓝牙输入用 8192 吸收抖动，否则 4096（按实际绑定的设备判断）。
     private func selectBufferSize() -> AVAudioFrameCount {
-        if let id = try? CoreAudioDevice.defaultInputDeviceID(),
-           let tt = try? CoreAudioDevice.transportType(of: id),
+        let id = resolveInputDevice().flatMap { Self.inputDeviceID(named: $0.name) }
+            ?? (try? CoreAudioDevice.defaultInputDeviceID())
+        if let id, let tt = try? CoreAudioDevice.transportType(of: id),
            tt == kAudioDeviceTransportTypeBluetooth || tt == kAudioDeviceTransportTypeBluetoothLE {
             return 8192
         }
         return 4096
+    }
+
+    // MARK: - 输入设备绑定（setDeviceID 显式绑定，并在 Default 下避开蓝牙 HFP）
+
+    /// 在读 outputFormat 之前把选中的输入设备绑给 AVAudioEngine 的 AUHAL。
+    /// 旧式 AudioUnitSetProperty(CurrentDevice) 在已 initialize 的 AUHAL 上会被静默忽略，
+    /// 必须用现代 API `auAudioUnit.setDeviceID`，引擎才会按新设备真正重配输入。
+    private func bindInputDevice(inputNode: AVAudioInputNode) {
+        guard let target = resolveInputDevice(),
+              let deviceID = Self.inputDeviceID(named: target.name) else { return }   // nil = 跟随系统默认
+        do {
+            try inputNode.auAudioUnit.setDeviceID(deviceID)
+            log.notice("bound mic to '\(target.name, privacy: .public)' via setDeviceID")
+        } catch {
+            log.warning("setDeviceID('\(target.name, privacy: .public)') failed: \(error.localizedDescription, privacy: .public) — system default")
+        }
+    }
+
+    /// 决定绑哪个输入设备：用户显式选了 → 用之；选 Default 且系统默认输入是蓝牙 → 自动换内置麦
+    /// （避开蓝牙 HFP 把整机音质降到电话级）；否则跟随系统默认（返回 nil 不绑定）。
+    private func resolveInputDevice() -> AudioDevice? {
+        if let boundDevice { return boundDevice }
+        if let id = try? CoreAudioDevice.defaultInputDeviceID(),
+           let tt = try? CoreAudioDevice.transportType(of: id),
+           tt == kAudioDeviceTransportTypeBluetooth || tt == kAudioDeviceTransportTypeBluetoothLE,
+           let builtin = try? DefaultDevices.findBuiltinInputDevice() {
+            log.notice("default input is Bluetooth → preferring built-in mic to avoid HFP")
+            return builtin
+        }
+        return nil
+    }
+
+    /// 设备名 → AudioDeviceID（扫所有有输入声道的设备找同名）。
+    nonisolated static func inputDeviceID(named name: String) -> AudioDeviceID? {
+        guard let ids = try? CoreAudioDevice.allDeviceIDs() else { return nil }
+        for id in ids where (try? CoreAudioDevice.name(of: id)) == name {
+            if ((try? CoreAudioDevice.channelCount(of: id, scope: kAudioObjectPropertyScopeInput)) ?? 0) > 0 {
+                return id
+            }
+        }
+        return nil
     }
 
     // MARK: - 热插拔（监听默认输入设备变化，防抖 1s 后重启 tap）
