@@ -109,6 +109,8 @@ actor RecordingManager {
         startElapsedTimer()
 
         await MainActor.run {
+            model?.recordStartUptime = ProcessInfo.processInfo.systemUptime
+            model?.pausedAccum = 0
             model?.phase = .recording
             model?.meetingName = effectiveName
             model?.liveSegments = []
@@ -174,7 +176,7 @@ actor RecordingManager {
         try await state.pauseRecording()
         await captureService.setPaused(true)
         let model = stateModel
-        await MainActor.run { model?.phase = .paused }
+        await MainActor.run { model?.pauseStartUptime = ProcessInfo.processInfo.systemUptime; model?.phase = .paused }
     }
 
     func resume() async throws {
@@ -182,7 +184,10 @@ actor RecordingManager {
         try await state.resumeRecording()
         await captureService.setPaused(false)
         let model = stateModel
-        await MainActor.run { model?.phase = .recording }
+        await MainActor.run {
+            if let m = model { m.pausedAccum += ProcessInfo.processInfo.systemUptime - m.pauseStartUptime }
+            model?.phase = .recording
+        }
     }
 
     // MARK: - 查询
@@ -247,12 +252,8 @@ actor RecordingManager {
             await se.push(pcm16: pcm16Data(from: chunk.samples))
             return
         }
-        guard let engine = activeEngine else { log.notice("DIAG handleTx: no activeEngine"); return }
-        log.notice("DIAG handleTx: chunk samples=\(chunk.samples.count) sr=\(chunk.sampleRate)")
-        var segs: [TranscriptSegment] = []
-        do { segs = try await engine.transcribe(chunk.samples, language: activeLanguage, task: activeTask) }
-        catch { log.notice("DIAG handleTx: transcribe THREW \(error.localizedDescription, privacy: .public)") }
-        log.notice("DIAG handleTx: transcribe -> \(segs.count) segs")
+        guard let engine = activeEngine else { return }
+        let segs = (try? await engine.transcribe(chunk.samples, language: activeLanguage, task: activeTask)) ?? []
         for seg in segs {
             seqCounter += 1
             let seq = seqCounter
@@ -274,13 +275,15 @@ actor RecordingManager {
     }
 
     private func startElapsedTimer() {
-        elapsedTask = Task { [weak self] in
+        let model = stateModel
+        // 纯 MainActor 计时：从 systemUptime 自算，不经 state actor/协作线程池，
+        // 转写推理再忙也不卡（修复"转译时秒表停转"）。
+        elapsedTask = Task { @MainActor in
             while !Task.isCancelled {
-                guard let self else { return }
-                let d = await self.state.getActiveRecordingDuration() ?? 0
-                let model = await self.stateModel
-                await MainActor.run { model?.elapsed = d }
-                try? await Task.sleep(for: .seconds(1))
+                if let m = model, m.phase == .recording {
+                    m.elapsed = ProcessInfo.processInfo.systemUptime - m.recordStartUptime - m.pausedAccum
+                }
+                try? await Task.sleep(for: .milliseconds(250))
             }
         }
     }

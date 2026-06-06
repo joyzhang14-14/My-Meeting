@@ -13,6 +13,10 @@ final class RecordingStateModel {
     enum Phase: Sendable { case idle, recording, paused }
     var phase: Phase = .idle
     var elapsed: TimeInterval = 0
+    // 计时器在 MainActor 上自算（systemUptime），不依赖会被转写推理饿死的协作线程池/state actor。
+    var recordStartUptime: Double = 0
+    var pausedAccum: Double = 0
+    var pauseStartUptime: Double = 0
     var meetingName: String?
     var meetingFolderURL: URL?
     var isReconnecting = false

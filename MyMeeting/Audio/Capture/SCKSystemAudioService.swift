@@ -153,7 +153,6 @@ actor SCKSystemAudioService: SystemAudioService {
         }
         try await s.startCapture()
         stream = s
-        log.notice("SCK stream started (captureMic=\(self.captureMic))")
     }
 
     private func handleStreamStopped(_ err: String) {
