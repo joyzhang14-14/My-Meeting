@@ -201,5 +201,22 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
+    // 15) FTS AFTER UPDATE 触发器收窄到仅 transcript 列。
+    // synchronize 生成的触发器对任意列更新都重建 trigram 索引；setSpeakerLabels 批量改
+    // speaker_label 时会把整条文本逐行重新索引（re-identify 写库卡顿）。沿用 GRDB 触发器体，只缩列范围。
+    migrator.registerMigration("20260606040000_fts_au_textonly") { db in
+        let aus = try Row.fetchAll(db, sql: """
+            SELECT name, sql FROM sqlite_master
+            WHERE type='trigger' AND tbl_name='transcripts'
+              AND sql LIKE '%transcript_ft%' AND sql LIKE '%AFTER UPDATE ON%'
+            """)
+        for row in aus {
+            let name: String = row["name"]
+            let sql: String = row["sql"]
+            try db.execute(sql: "DROP TRIGGER IF EXISTS \"\(name)\"")
+            try db.execute(sql: sql.replacingOccurrences(of: "AFTER UPDATE ON", with: "AFTER UPDATE OF \"transcript\" ON"))
+        }
+    }
+
     return migrator
 }
