@@ -30,4 +30,5 @@ struct TranscriptItem: Codable, Sendable {
     var audioEndTime: Double?
     var duration: Double?
     var speaker: String?
+    var speakerLabel: String?   // 说话人分离结果（Speaker N / 真名）
 }

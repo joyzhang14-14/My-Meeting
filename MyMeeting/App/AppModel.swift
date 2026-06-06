@@ -354,6 +354,31 @@ final class AppModel {
         }
     }
 
+    // MARK: - 说话人识别（说话人分离 + 命名回溯）
+
+    let speakerService = SpeakerIdentificationService()
+    var identifyingSpeakers = false
+
+    /// 对会议音频做说话人分离，给每段转写打 Speaker 标签。
+    func identifySpeakers(meetingID: String) async {
+        guard !identifyingSpeakers else { return }
+        errorMessage = nil; identifyingSpeakers = true; statusMessage = "Identifying speakers…"
+        defer { identifyingSpeakers = false; statusMessage = nil; importProgress = nil }
+        do {
+            let n = try await speakerService.identify(
+                meetingID: meetingID, dbPool: dbPool,
+                progress: { pct, msg in Task { @MainActor in self.importProgress = Double(pct) / 100; self.statusMessage = msg } })
+            statusMessage = n > 0 ? "Found \(n) speaker(s)" : "No speakers detected"
+        } catch {
+            errorMessage = "Speaker identification failed: \(error.localizedDescription) (imported meetings without an audio file can't be analyzed)"
+        }
+    }
+
+    /// 重命名某会议的说话人标签（把该说话人所有发言一起改）。
+    func renameSpeaker(meetingID: String, from: String, to: String) async {
+        try? await TranscriptRepository(dbPool: dbPool).renameSpeakerLabel(meetingID: meetingID, from: from, to: to)
+    }
+
     // MARK: - 模型下载
 
     func downloadTranscriptionModel() async {

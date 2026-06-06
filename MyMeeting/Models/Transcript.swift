@@ -14,6 +14,7 @@ struct Transcript: Codable, FetchableRecord, PersistableRecord, Identifiable, Se
     var audioEndTime: Double?            // audio_end_time（M3）
     var duration: Double?                // 片段时长秒（M3）
     var speaker: String?                 // 'mic' | 'system'（M8）
+    var speakerLabel: String? = nil      // speaker_label：说话人分离结果（Speaker N / 真名）
     static let databaseTableName = "transcripts"
     static let databaseColumnDecodingStrategy = DatabaseColumnDecodingStrategy.convertFromSnakeCase
     static let databaseColumnEncodingStrategy = DatabaseColumnEncodingStrategy.convertToSnakeCase

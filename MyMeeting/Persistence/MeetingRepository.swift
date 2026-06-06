@@ -23,7 +23,7 @@ struct MeetingRepository: Sendable {
             let items = txs.map { t in
                 TranscriptItem(id: t.id, text: t.transcript, timestamp: t.timestamp,
                                audioStartTime: t.audioStartTime, audioEndTime: t.audioEndTime,
-                               duration: t.duration, speaker: t.speaker)
+                               duration: t.duration, speaker: t.speaker, speakerLabel: t.speakerLabel)
             }
             return MeetingDetails(id: m.id, title: m.title, createdAt: m.createdAt,
                                   updatedAt: m.updatedAt, transcripts: items)

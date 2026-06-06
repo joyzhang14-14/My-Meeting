@@ -30,6 +30,9 @@ struct MeetingDetailView: View {
     @State private var showExporter = false
     // 回放
     @State private var player = AudioPlayerModel()
+    // 说话人重命名
+    @State private var renameTarget: String?
+    @State private var renameDraft = ""
 
     var body: some View {
         Group {
@@ -57,8 +60,38 @@ struct MeetingDetailView: View {
                 .help(folderPath == nil ? "Imported meeting has no audio file; can't re-transcribe" : "Re-transcribe with the current engine")
             }
             ToolbarItem {
+                Button {
+                    Task { await model.identifySpeakers(meetingID: meetingID); await load() }
+                } label: {
+                    if model.identifyingSpeakers { ProgressView().controlSize(.small) }
+                    else { Label("Identify Speakers", systemImage: "person.2.wave.2") }
+                }
+                .disabled(folderPath == nil || model.identifyingSpeakers)
+                .help(folderPath == nil ? "No audio file to analyze" : "Detect who spoke and label each line")
+            }
+            ToolbarItem {
+                if let labels = distinctSpeakerLabels, !labels.isEmpty {
+                    Menu {
+                        ForEach(labels, id: \.self) { label in
+                            Button("Rename \(label)…") { renameTarget = label; renameDraft = label }
+                        }
+                    } label: { Label("Speakers", systemImage: "person.crop.circle") }
+                }
+            }
+            ToolbarItem {
                 Button(role: .destructive) { showDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
             }
+        }
+        .alert("Rename speaker", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField("Name", text: $renameDraft)
+            Button("Save") {
+                if let from = renameTarget, !renameDraft.trimmingCharacters(in: .whitespaces).isEmpty {
+                    let to = renameDraft
+                    Task { await model.renameSpeaker(meetingID: meetingID, from: from, to: to); await load() }
+                }
+                renameTarget = nil
+            }
+            Button("Cancel", role: .cancel) { renameTarget = nil }
         }
         .confirmationDialog("Delete this meeting? This can't be undone.", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await model.deleteMeeting(meetingID) } }
@@ -72,6 +105,18 @@ struct MeetingDetailView: View {
     // MARK: - 主体
 
     @ViewBuilder
+    private var distinctSpeakerLabels: [String]? {
+        guard let d = details else { return nil }
+        let labels = Set(d.transcripts.compactMap { $0.speakerLabel })
+        return labels.isEmpty ? nil : labels.sorted()
+    }
+    /// 稳定地把说话人标签映射到调色板颜色（不随启动变化）。
+    private func speakerColor(_ label: String) -> Color {
+        let palette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .indigo, .red]
+        let n = label.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return palette[n % palette.count]
+    }
+
     private func content(_ d: MeetingDetails) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             header(d)
@@ -148,6 +193,12 @@ struct MeetingDetailView: View {
                                 if let sp = t.speaker {
                                     Text(sp == "system" ? "🔊" : "🎤").font(.caption)
                                         .help(sp == "system" ? "System audio" : "Microphone")
+                                }
+                                if let label = t.speakerLabel {
+                                    Text(label).font(.caption2.weight(.semibold))
+                                        .padding(.horizontal, 6).padding(.vertical, 1)
+                                        .background(speakerColor(label).opacity(0.18), in: Capsule())
+                                        .foregroundStyle(speakerColor(label))
                                 }
                                 Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                     .foregroundStyle(.primary)

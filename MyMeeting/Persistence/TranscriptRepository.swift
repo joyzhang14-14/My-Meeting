@@ -5,6 +5,38 @@ import GRDB
 struct TranscriptRepository: Sendable {
     let dbPool: DatabasePool
 
+    // MARK: - 说话人标签（说话人分离结果写回）
+
+    /// 取某会议各转写段的时间轴（id + 起止秒），按起始排序。
+    func segmentTimes(meetingID: String) async throws -> [(id: String, start: Double, end: Double)] {
+        try await dbPool.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT id, COALESCE(audioStartTime, 0) AS s, COALESCE(audioEndTime, 0) AS e
+                FROM transcripts WHERE meeting_id = :mid ORDER BY s
+                """, arguments: ["mid": meetingID])
+                .map { (id: $0["id"], start: $0["s"], end: $0["e"]) }
+        }
+    }
+
+    /// 批量写 speaker_label（id → 标签）。
+    func setSpeakerLabels(_ labels: [String: String]) async throws {
+        guard !labels.isEmpty else { return }
+        try await dbPool.write { db in
+            for (id, label) in labels {
+                try db.execute(sql: "UPDATE transcripts SET speaker_label = :l WHERE id = :id",
+                               arguments: ["l": label, "id": id])
+            }
+        }
+    }
+
+    /// 重命名某会议里的说话人标签（命名后回溯：把该说话人所有发言一起改名）。
+    func renameSpeakerLabel(meetingID: String, from: String, to: String) async throws {
+        try await dbPool.write { db in
+            try db.execute(sql: "UPDATE transcripts SET speaker_label = :to WHERE meeting_id = :mid AND speaker_label = :from",
+                           arguments: ["to": to, "mid": meetingID, "from": from])
+        }
+    }
+
     /// 事务保存：新建一条 meeting + 逐条插 transcripts。返回新建的 meeting_id。
     func saveTranscript(meetingTitle: String, segments: [TranscriptSegment],
                         folderPath: String?) async throws -> String {

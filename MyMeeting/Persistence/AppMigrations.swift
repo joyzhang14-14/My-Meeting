@@ -177,5 +177,12 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
+    // 12) transcripts += speaker_label（说话人分离结果，区别于 speaker 的 mic/system 来源）
+    migrator.registerMigration("20260606010000_add_speaker_label") { db in
+        try db.alter(table: "transcripts") { t in
+            t.add(column: "speaker_label", .text)
+        }
+    }
+
     return migrator
 }

@@ -1,0 +1,50 @@
+import Foundation
+import GRDB
+import OSLog
+
+/// 给已有会议做说话人分离并写回 speaker_label（按时间重叠把每段转写归到某说话人）。
+/// 复用 RetranscriptionService 的音频定位（{folderPath}/audio.caf）。
+actor SpeakerIdentificationService {
+    private let log = Logger(subsystem: AppConstants.bundleID, category: "speaker.id")
+    private let diarizer = DiarizationService()
+    private var inProgress = false
+    var isInProgress: Bool { inProgress }
+
+    private func findAudio(folderPath: String?) -> URL? {
+        guard let folderPath else { return nil }
+        let url = URL(fileURLWithPath: folderPath).appendingPathComponent("audio.caf")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// 识别并写库；返回识别到的说话人数（0=无音频/无语音）。
+    @discardableResult
+    func identify(meetingID: String, dbPool: DatabasePool,
+                  progress: @escaping @Sendable (Int, String) -> Void) async throws -> Int {
+        guard !inProgress else { throw AudioError.configurationError }
+        inProgress = true; defer { inProgress = false }
+
+        let meta = try await MeetingRepository(dbPool: dbPool).getMeetingMetadata(id: meetingID)
+        guard let audio = findAudio(folderPath: meta?.folderPath) else { throw AudioError.configurationError }
+        progress(5, "Decoding audio")
+        let samples = try AudioDecoder.decode16kMono(url: audio)
+        progress(20, "Identifying speakers (first run downloads a model)")
+        let turns = try await diarizer.diarize(samples16k: samples)
+        guard !turns.isEmpty else { return 0 }
+
+        progress(85, "Assigning speakers")
+        let repo = TranscriptRepository(dbPool: dbPool)
+        let segs = try await repo.segmentTimes(meetingID: meetingID)
+        var labels: [String: String] = [:]
+        for seg in segs {
+            var best: (label: String, overlap: Double)?
+            for t in turns {
+                let overlap = min(seg.end, t.end) - max(seg.start, t.start)
+                if overlap > 0, overlap > (best?.overlap ?? 0) { best = (t.speaker, overlap) }
+            }
+            if let best { labels[seg.id] = best.label }
+        }
+        try await repo.setSpeakerLabels(labels)
+        progress(100, "Done")
+        return Set(labels.values).count
+    }
+}
