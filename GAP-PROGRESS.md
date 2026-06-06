@@ -12,7 +12,7 @@
 - [x] UI-SIDEBAR-RENAME-MENU / UI-SIDEBAR-SEARCH(DATA-FTS-UI)
 - [ ] UI-REC-01 设备选择 / UI-REC-04 语言长表 / UI-REC-07 权限警告 / UI-REC-09 虚拟化转录 / UI-REC-10 去重缓冲
 - [ ] SET-01 五Tab / SET-02 摘要provider配置 / MOD-01 模型管理五态 / MOD-03 云端key / PREF-01 / REC-01 / REC-02 崩溃恢复
-- [ ] BETA-01 / DBIMP-01 / IMP-01 / INFRA-01 ConfigModel / DATA-SPEAKER
+- [ ] BETA-01 / DBIMP-01 / IMP-01 / INFRA-01 ConfigModel
 
 ## Wave 3 · 整块功能
 - [ ] T-01 云端流式(§12) / T-02 重转录(§8.5) / T-03+AUD-REC-48K 双路录音

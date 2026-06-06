@@ -214,6 +214,7 @@ actor RecordingManager {
             var uiSeg = seg
             uiSeg.audioStartTime = start
             uiSeg.audioEndTime = end
+            uiSeg.speaker = "mic"   // DATA-SPEAKER：混音单流约定标 mic（落库 speaker 非空）
             let model = stateModel
             await MainActor.run { model?.liveSegments.append(uiSeg) }
         }
