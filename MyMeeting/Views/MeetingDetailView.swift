@@ -190,10 +190,6 @@ struct MeetingDetailView: View {
                                 Text(formatTimestamp(t.audioStartTime ?? 0))
                                     .font(.caption.monospacedDigit()).foregroundStyle(player.loaded ? Color.accentColor : .secondary)
                                     .frame(width: 64, alignment: .leading)
-                                if let sp = t.speaker {
-                                    Text(sp == "system" ? "🔊" : "🎤").font(.caption)
-                                        .help(sp == "system" ? "System audio" : "Microphone")
-                                }
                                 if let label = t.speakerLabel {
                                     Text(label).font(.caption2.weight(.semibold))
                                         .padding(.horizontal, 6).padding(.vertical, 1)
