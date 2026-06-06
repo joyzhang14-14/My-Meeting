@@ -44,6 +44,7 @@ final class AppModel {
     private var meetingsObservation: AnyDatabaseCancellable?
 
     init() {
+        _ = ConfigStore.shared   // 早期初始化：读 ~/.mymeeting/config.toml → 填充快照（供后续设置读取）
         do {
             self.database = try DatabaseSetup.bootstrap()
         } catch {

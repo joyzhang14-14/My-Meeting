@@ -32,11 +32,11 @@ enum AudioBackend: String, Codable, Sendable, CaseIterable {
 @MainActor
 final class AudioBackendStore {
     static let shared = AudioBackendStore()
-    private let key = "audioCaptureBackend"
 
+    /// 改存 ConfigStore（config.toml 的 [audio] 段）。
     var current: AudioBackend {
-        get { AudioBackend(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .screenCaptureKit }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+        get { AudioBackend(rawValue: ConfigStore.shared.config.audio.backend) ?? .screenCaptureKit }
+        set { ConfigStore.shared.update { $0.audio.backend = newValue.rawValue } }
     }
 
     func available() -> [AudioBackend] { AudioBackend.available }
