@@ -36,6 +36,9 @@ struct SettingsPage: View {
 }
 
 /// Engine：摘要 provider/模型/key + 转写 provider/语言/云端 key + 系统音频后端。分组卡片。
+/// 转写模型下拉项（id=模型标识，label=展示名）。
+struct TxModelOption: Identifiable, Hashable { let id: String; let label: String }
+
 struct EngineSettingsTab: View {
     @Environment(AppModel.self) private var model
     // 摘要
@@ -48,6 +51,7 @@ struct EngineSettingsTab: View {
     @State private var loadingModels = false
     // 转写
     @State private var txProvider = "parakeet"
+    @State private var txModel = AppConstants.defaultParakeetModel
     @State private var cloudKey = ""
     @State private var cloudKeySaved = false
     // 音频后端
@@ -92,6 +96,11 @@ struct EngineSettingsTab: View {
                     Text("AssemblyAI (cloud)").tag("assemblyai")
                     Text("Deepgram (cloud)").tag("deepgram")
                 }
+                Picker("Model", selection: $txModel) {
+                    ForEach(transcriptModelOptions(txProvider), id: \.id) { opt in
+                        Text(opt.label).tag(opt.id)
+                    }
+                }
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
                 if isCloudTx {
                     SecureField("\(txProvider) API Key", text: $cloudKey)
@@ -118,11 +127,12 @@ struct EngineSettingsTab: View {
         }
         .onChange(of: txProvider) { _, new in
             cloudKeySaved = false
-            saveTxProvider(new)
+            txModel = defaultTranscriptModel(new)   // 触发下方 onChange(txModel) 落库
             if cloudProviders.contains(new) {
                 Task { cloudKey = ((try? await SettingsRepository(dbPool: model.dbPool).getTranscriptApiKey(provider: new)) ?? nil) ?? "" }
             }
         }
+        .onChange(of: txModel) { _, _ in saveTranscript() }
     }
 
     private var engineHint: String {
@@ -190,7 +200,7 @@ struct EngineSettingsTab: View {
         if sumProvider == "custom-openai", let c = try? await repo.getCustomOpenAIConfig() {
             sumEndpoint = c.endpoint; sumKey = c.apiKey; if !c.model.isEmpty { sumModel = c.model }
         }
-        if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider }
+        if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider; txModel = cfg.model }
         if isCloudTx { cloudKey = ((try? await repo.getTranscriptApiKey(provider: txProvider)) ?? nil) ?? "" }
     }
 
@@ -213,17 +223,42 @@ struct EngineSettingsTab: View {
         Task { try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptApiKey(provider: p, apiKey: k); cloudKeySaved = true }
     }
 
-    private func saveTxProvider(_ provider: String) {
-        let m: String
-        switch provider {
-        case "localWhisper": m = AppConstants.defaultWhisperModel
-        case "qwen3-asr": m = AppConstants.defaultQwenModel
-        case "elevenlabs", "assemblyai", "deepgram": m = provider
-        default: m = AppConstants.defaultParakeetModel
-        }
+    private func saveTranscript() {
+        let p = txProvider, m = txModel
         Task {
-            try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: provider, model: m)
+            try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: p, model: m)
             await model.refreshModelReady()
+        }
+    }
+
+    /// 各转写 provider 的默认模型。
+    private func defaultTranscriptModel(_ provider: String) -> String {
+        switch provider {
+        case "localWhisper": return AppConstants.defaultWhisperModel
+        case "qwen3-asr": return QwenEngine.defaultModelId
+        case "parakeet": return AppConstants.defaultParakeetModel
+        default: return transcriptModelOptions(provider).first?.id ?? provider
+        }
+    }
+
+    /// 各转写 provider 的可选模型清单（id + 展示名）。本地模型的下载状态见 Models 标签页。
+    private func transcriptModelOptions(_ provider: String) -> [TxModelOption] {
+        switch provider {
+        case "localWhisper":
+            return whisperModelCatalog.map { TxModelOption(id: $0.variant, label: "\($0.displayName) · \($0.sizeMB) MB") }
+        case "parakeet":
+            return ParakeetModelCatalog.catalog.map { TxModelOption(id: $0.name, label: "\($0.name) · \($0.sizeMB) MB") }
+        case "qwen3-asr":
+            return QwenEngine.catalog.map { TxModelOption(id: $0.id, label: "\($0.label) · \($0.sizeMB) MB") }
+        case "deepgram":
+            return [TxModelOption(id: "nova-3", label: "Nova-3"), TxModelOption(id: "nova-2", label: "Nova-2")]
+        case "elevenlabs":
+            return [TxModelOption(id: "scribe_v1", label: "Scribe v1"), TxModelOption(id: "scribe_v2_realtime", label: "Scribe v2 Realtime")]
+        case "assemblyai":
+            return [TxModelOption(id: "universal-streaming", label: "Universal Streaming"),
+                    TxModelOption(id: "universal-streaming-multilingual", label: "Universal Streaming · Multilingual")]
+        default:
+            return []
         }
     }
 }
