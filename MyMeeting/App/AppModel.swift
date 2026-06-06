@@ -80,8 +80,7 @@ final class AppModel {
             await refreshModelReady()
             return
         }
-        await notifications.setConsent(true)
-        _ = await notifications.requestAuthorization()
+        requestNotificationsInBackground()    // 通知可选，后台异步，不阻塞启动
         await refreshModelReady()
         recovery.scan()                       // REC-02：检测崩溃残留录音
         showRecovery = !recovery.items.isEmpty
@@ -91,11 +90,15 @@ final class AppModel {
     /// 完成首启引导：写默认配置 + 退出引导 + 预热。
     func finishOnboarding() async {
         try? await onboarding.completeOnboarding(model: "gemma3:1b", db: dbPool)
-        await notifications.setConsent(true)
-        _ = await notifications.requestAuthorization()
-        showOnboarding = false
+        showOnboarding = false                 // 先退出引导，绝不被通知授权阻塞（通知可有可无）
         await refreshModelReady()
+        requestNotificationsInBackground()     // 后台异步，hang/拒绝都不影响进主界面
         try? await transcription.prewarm()
+    }
+
+    /// 通知授权后台触发（可选功能；不 await，避免授权挂起卡住流程）。
+    private func requestNotificationsInBackground() {
+        Task { await notifications.setConsent(true); _ = await notifications.requestAuthorization() }
     }
 
     /// 调试自测（env MEETILY_SELFTEST_IMPORT 驱动）：确保模型→导入→记日志。
