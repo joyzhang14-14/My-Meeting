@@ -95,7 +95,10 @@ actor IncrementalSaver {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !files.isEmpty else { throw IncrementalSaverError.noCheckpoints }
         try? FileManager.default.removeItem(at: output)
-        let outFile = try AVAudioFile(forWriting: output, settings: cafSettings(sampleRate: sampleRate),
+        // 输出率取第一个 checkpoint 的真实采样率（保证输入=输出），修复恢复路径硬编码 16k → 回放被拉长。
+        let detected = (try? AVAudioFile(forReading: files[0]))?.processingFormat.sampleRate
+        let outRate = detected.map { Int($0) } ?? sampleRate
+        let outFile = try AVAudioFile(forWriting: output, settings: cafSettings(sampleRate: outRate),
                                       commonFormat: .pcmFormatFloat32, interleaved: false)
         for f in files {
             let inFile = try AVAudioFile(forReading: f)

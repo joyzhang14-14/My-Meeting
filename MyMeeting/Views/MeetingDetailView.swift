@@ -229,6 +229,7 @@ struct MeetingDetailView: View {
         details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
         folderPath = (try? await MeetingRepository(dbPool: model.dbPool).getMeetingMetadata(id: meetingID))??.folderPath
         if let p = folderPath { player.load(URL(fileURLWithPath: p).appendingPathComponent("audio.caf")) }
+        else { player.reset() }   // 无音频会议(导入/缺folder)：清空播放器，别显示上一条的残留
         await loadSummary()
         await loadNotes()
     }

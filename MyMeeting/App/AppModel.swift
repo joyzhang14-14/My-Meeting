@@ -298,8 +298,9 @@ final class AppModel {
         let rs = recordingState
         let segs = rs.liveSegments
         let name = rs.meetingName ?? "Meeting"
-        let folder = rs.meetingFolderURL?.path
-        _ = try? await recordingManager.stop()
+        // 用 stop() 的返回值取 folder —— meetingFolderURL 是 stop() 内部才设的，提前读会是 nil（导致 folder_path 空、回放找不到音频）。
+        let result = try? await recordingManager.stop()
+        let folder = result?.folderURL?.path
         await notifications.showRecordingStopped()
         if !segs.isEmpty {
             if let mid = try? await TranscriptRepository(dbPool: dbPool)

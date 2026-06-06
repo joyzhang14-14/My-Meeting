@@ -13,12 +13,20 @@ final class AudioPlayerModel {
     var loaded = false
 
     func load(_ url: URL) {
+        reset()   // 先清旧音频，避免切会议时残留上一条的时长/播放器
         guard FileManager.default.fileExists(atPath: url.path),
-              let p = try? AVAudioPlayer(contentsOf: url) else { loaded = false; return }
+              let p = try? AVAudioPlayer(contentsOf: url) else { return }
         p.prepareToPlay()
         player = p
         duration = p.duration
         loaded = true
+    }
+
+    /// 清空播放器（切到无音频的会议时用）。
+    func reset() {
+        pollTask?.cancel(); pollTask = nil
+        player?.stop(); player = nil
+        isPlaying = false; currentTime = 0; duration = 0; loaded = false
     }
 
     func togglePlay() {
