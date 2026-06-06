@@ -54,6 +54,9 @@ struct EngineSettingsTab: View {
     @State private var txModel = AppConstants.defaultParakeetModel
     @State private var cloudKey = ""
     @State private var cloudKeySaved = false
+    @State private var txVocab = ""
+    @State private var txLanguages: Set<String> = []
+    @State private var txTranslate = false
     // 音频后端
     @State private var backend = AudioBackendStore.shared.current
 
@@ -100,6 +103,26 @@ struct EngineSettingsTab: View {
                     ForEach(transcriptModelOptions(txProvider), id: \.id) { opt in
                         Text(opt.label).tag(opt.id)
                     }
+                }
+                let concreteLangs = Languages.supported(for: txProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
+                if !concreteLangs.isEmpty {
+                    Menu {
+                        ForEach(concreteLangs) { lang in
+                            Button { toggleLanguage(lang.code) } label: {
+                                Label(lang.name, systemImage: txLanguages.contains(lang.code) ? "checkmark" : "")
+                            }
+                        }
+                        if !txLanguages.isEmpty { Divider(); Button("Clear (auto-detect)") { txLanguages = []; applyLanguage() } }
+                    } label: { LabeledContent("Languages", value: languageSummary) }
+                    Toggle("Translate to English", isOn: $txTranslate)
+                        .disabled(txLanguages.count == 1)
+                        .onChange(of: txTranslate) { _, _ in applyLanguage() }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("Custom vocabulary — names, terms, acronyms (comma-separated)", text: $txVocab, axis: .vertical)
+                        .lineLimit(1...3)
+                        .onChange(of: txVocab) { _, v in Task { await ConfigStore.shared.update { $0.transcription.customVocabulary = v } } }
+                    Text("Bias transcription toward these terms (people, products, jargon).").font(.caption).foregroundStyle(.secondary)
                 }
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
                 if isCloudTx {
@@ -203,6 +226,29 @@ struct EngineSettingsTab: View {
         }
         if let cfg = try? await repo.getTranscriptConfig() { txProvider = cfg.provider; txModel = cfg.model }
         if isCloudTx { cloudKey = ((try? await repo.getTranscriptApiKey(provider: txProvider)) ?? nil) ?? "" }
+        txVocab = ConfigStore.snapshot.transcription.customVocabulary
+        txLanguages = Set(ConfigStore.snapshot.transcription.languages)
+        let pref = model.languagePreference
+        if pref == "auto-translate" { txTranslate = true }
+        else if pref != "auto", txLanguages.isEmpty { txLanguages = [pref] }   // 旧单选迁移
+    }
+
+    // MARK: - 语言多选（空/多选=自动检测；选 1=锁定该语言）
+
+    private var languageSummary: String {
+        if txLanguages.isEmpty { return txTranslate ? "Auto → English" : "Auto-detect" }
+        if txLanguages.count == 1 { return Languages.name(for: txLanguages.first!) }
+        return "\(txLanguages.count) selected · auto-detect"
+    }
+    private func toggleLanguage(_ code: String) {
+        if txLanguages.contains(code) { txLanguages.remove(code) } else { txLanguages.insert(code) }
+        applyLanguage()
+    }
+    private func applyLanguage() {
+        let effective = txLanguages.count == 1 ? txLanguages.first! : (txTranslate ? "auto-translate" : "auto")
+        model.setLanguage(effective)
+        let langs = Array(txLanguages)
+        Task { await ConfigStore.shared.update { $0.transcription.languages = langs } }
     }
 
     private func saveSummary() {

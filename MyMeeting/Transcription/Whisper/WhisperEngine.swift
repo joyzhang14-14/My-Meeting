@@ -183,13 +183,20 @@ actor WhisperEngine: TranscriptionEngine {
 
     func transcribe(_ samples: [Float], language: String?, task: TranscriptionTask) async throws -> [TranscriptSegment] {
         guard let pipe else { throw TranscriptionError.modelNotLoaded }
+        // 近静音直接判空，不喂模型（防幻听 + 省算力）
+        if rms(samples) < 0.005 { return [] }
         let opts = DecodingOptions(
             task: task == .translate ? .translate : .transcribe,
             language: language,
-            temperature: 0.3,
+            temperature: 0.0,                       // 确定性起步，靠温度回退兜底
+            temperatureFallbackCount: 5,            // 温度回退重试，防卡死/重复
+            usePrefillPrompt: true,
             wordTimestamps: true,
+            promptTokens: vocabPromptTokens(),      // 自定义词汇偏置
+            suppressBlank: true,                    // 抑制纯空白/标点输出
+            compressionRatioThreshold: 2.4,         // 重复度过高判幻听丢弃
             logProbThreshold: -1.0,
-            noSpeechThreshold: 0.55,
+            noSpeechThreshold: 0.6,
             concurrentWorkerCount: WhisperResourceMonitor.optimalWorkerCount(),
             chunkingStrategy: .vad)
         let results = try await pipe.transcribe(audioArray: samples, decodeOptions: opts)
@@ -216,6 +223,22 @@ actor WhisperEngine: TranscriptionEngine {
         let fromLogprob = exp(seg.avgLogprob)
         let conf = fromLogprob * (1 - seg.noSpeechProb)
         return max(0, min(1, conf))
+    }
+
+    /// 音频能量（近静音门限用）。
+    private func rms(_ s: [Float]) -> Float {
+        guard !s.isEmpty else { return 0 }
+        var sum: Float = 0; for v in s { sum += v * v }
+        return (sum / Float(s.count)).squareRoot()
+    }
+
+    /// 自定义词汇 → prompt 偏置 token（模型加载后才有 tokenizer）。
+    private func vocabPromptTokens() -> [Int]? {
+        let raw = ConfigStore.snapshot.transcription.customVocabulary
+        let terms = raw.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "\n" })
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !terms.isEmpty, let tok = pipe?.tokenizer else { return nil }
+        return tok.encode(text: " " + terms.joined(separator: ", "))
     }
 
     // MARK: - 重复文本清洗

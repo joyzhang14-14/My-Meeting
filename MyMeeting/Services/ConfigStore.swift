@@ -50,12 +50,16 @@ struct Config: Codable, Sendable, Equatable {
         var provider = "parakeet"
         var model = AppConstants.defaultParakeetModel
         var language = "auto-translate"
+        var customVocabulary = ""           // 逗号/换行分隔的术语，转写时偏置
+        var languages: [String] = []        // 多选语言（空=用单选 language）
         init() {}
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self); let def = Self()
             provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? def.provider
             model = try c.decodeIfPresent(String.self, forKey: .model) ?? def.model
             language = try c.decodeIfPresent(String.self, forKey: .language) ?? def.language
+            customVocabulary = try c.decodeIfPresent(String.self, forKey: .customVocabulary) ?? def.customVocabulary
+            languages = try c.decodeIfPresent([String].self, forKey: .languages) ?? def.languages
         }
     }
 
