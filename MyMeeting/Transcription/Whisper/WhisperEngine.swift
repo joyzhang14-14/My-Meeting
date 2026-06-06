@@ -196,7 +196,9 @@ actor WhisperEngine: TranscriptionEngine {
         var out: [TranscriptSegment] = []
         for result in results {
             for seg in result.segments {
-                let cleaned = cleanRepetitiveText(seg.text.trimmingCharacters(in: .whitespaces))
+                // 剥离 Whisper 特殊标记 <|startoftranscript|>/<|zh|>/<|transcribe|>/<|0.00|> 等
+                let stripped = seg.text.replacingOccurrences(of: "<\\|[^|]*\\|>", with: "", options: .regularExpression)
+                let cleaned = cleanRepetitiveText(stripped.trimmingCharacters(in: .whitespaces))
                 guard !cleaned.isEmpty else { continue }
                 out.append(TranscriptSegment(
                     text: cleaned,
