@@ -73,7 +73,7 @@ struct AddSpeakerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add a voice").font(.title2.bold())
-            TextField("Name (e.g. 小王 / Boss)", text: $name).textFieldStyle(.roundedBorder)
+            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
 
             Text("Read this aloud for ~30 seconds:").font(.subheadline.weight(.semibold))
             ScrollView { Text(passage).font(.callout).frame(maxWidth: .infinity, alignment: .leading) }
