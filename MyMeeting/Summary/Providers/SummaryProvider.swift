@@ -51,7 +51,7 @@ protocol SummaryProvider: Sendable {
 }
 
 enum ProviderKind: String, Sendable, CaseIterable {
-    case openai, claude, groq, ollama, openrouter, builtinAI, customOpenAI, gemini
+    case openai, claude, groq, ollama, openrouter, builtinAI, customOpenAI, gemini, claudeCode, codex
     static func from(_ s: String) -> ProviderKind? {
         switch s.lowercased() {
         case "openai": return .openai
@@ -62,6 +62,8 @@ enum ProviderKind: String, Sendable, CaseIterable {
         case "builtin-ai", "local-llama", "localllama": return .builtinAI
         case "custom-openai": return .customOpenAI
         case "gemini": return .gemini
+        case "claude-code", "claudecode": return .claudeCode
+        case "codex": return .codex
         default: return nil
         }
     }
@@ -85,6 +87,8 @@ struct ProviderRegistry: Sendable {
         case .ollama: return OllamaProvider()
         case .customOpenAI: return nil   // 需 customOpenAIConfig（§15 处理）
         case .builtinAI: return nil       // 进程内 MLX（§13）
+        case .claudeCode: return ClaudeCodeProvider()   // 终端已登录的 claude CLI
+        case .codex: return CodexProvider()             // 终端已登录的 codex CLI
         }
     }
 }

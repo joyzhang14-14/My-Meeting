@@ -75,6 +75,7 @@ struct EngineSettingsTab: View {
     @State private var sumSaved = false
     @State private var sumModels: [LLMModelInfo] = []
     @State private var loadingModels = false
+    @State private var cliFound: [String: Bool] = [:]
     // 转写
     @State private var txProvider = "parakeet"
     @State private var txModel = AppConstants.defaultParakeetModel
@@ -83,7 +84,25 @@ struct EngineSettingsTab: View {
     // 音频后端
     @State private var backend = AudioBackendStore.shared.current
 
-    private let sumProviders = ["claude", "openai", "groq", "openrouter", "ollama", "gemini", "custom-openai", "builtin-ai"]
+    private let sumProviders = ["claude-code", "codex", "claude", "openai", "groq", "openrouter", "ollama", "gemini", "custom-openai", "builtin-ai"]
+    private let cliProviders = ["claude-code", "codex"]   // 终端已登录的本地 CLI，免 API key
+    private func cliDetected(_ p: String) -> Bool { cliFound[p] ?? false }
+    private func probeCLI(_ p: String) {
+        guard cliProviders.contains(p), cliFound[p] == nil else { return }
+        Task {
+            let found = await Task.detached { p == "claude-code" ? ClaudeCodeProvider.isInstalled : CodexProvider.isInstalled }.value
+            cliFound[p] = found
+        }
+    }
+    private func providerLabel(_ p: String) -> String {
+        switch p {
+        case "claude-code": return "Claude Code (terminal login)"
+        case "codex": return "Codex (terminal login)"
+        case "builtin-ai": return "Built-in AI (local · coming soon)"
+        case "claude": return "Anthropic API"
+        default: return p
+        }
+    }
     private let cloudProviders = ["elevenlabs", "assemblyai", "deepgram"]
     private var isCloudTx: Bool { cloudProviders.contains(txProvider) }
 
@@ -92,18 +111,24 @@ struct EngineSettingsTab: View {
             SwiftUI.Section("AI Summary") {
                 Picker("Provider", selection: $sumProvider) {
                     ForEach(sumProviders, id: \.self) { p in
-                        Text(p == "builtin-ai" ? "Built-in AI (local · coming soon)" : p).tag(p)
+                        Text(providerLabel(p)).tag(p)
                     }
                 }
                 if sumProvider == "builtin-ai" {
                     Text("The built-in local AI (MLX) is still in development. Please choose a cloud provider or local Ollama for now.")
                         .font(.caption).foregroundStyle(.orange)
                 }
+                if cliProviders.contains(sumProvider) {
+                    let ok = cliDetected(sumProvider)
+                    Text(ok ? "✓ Detected — uses your terminal login, no API key needed."
+                            : "Not found. Install the CLI and run its login command in Terminal, then reopen Settings.")
+                        .font(.caption).foregroundStyle(ok ? .green : .orange)
+                }
                 if sumProvider == "custom-openai" {
                     TextField("Endpoint (OpenAI-compatible, e.g. https://host/v1)", text: $sumEndpoint)
                 }
                 modelRow
-                if sumProvider != "ollama" && sumProvider != "builtin-ai" {
+                if sumProvider != "ollama" && sumProvider != "builtin-ai" && !cliProviders.contains(sumProvider) {
                     SecureField("API Key", text: $sumKey)
                 }
                 HStack {
@@ -148,9 +173,10 @@ struct EngineSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .task { await load(); await loadSummaryModels() }
-        .onChange(of: sumProvider) { _, _ in
+        .task { await load(); await loadSummaryModels(); probeCLI(sumProvider) }
+        .onChange(of: sumProvider) { _, new in
             sumSaved = false
+            probeCLI(new)
             Task { await loadSummaryModels(selectFirstIfInvalid: true) }
         }
         .onChange(of: txProvider) { _, new in
