@@ -237,3 +237,32 @@
 - `xcodebuild -scheme MyMeeting -destination 'platform=macOS' build`（含 clean）✅ 成功。
 - app 启动 ✅（DB 10 迁移、模板打包、UI/菜单栏/Sparkle 无崩溃）。
 - 录音→实时转写→落库→列表→详情→AI摘要 闭环代码完整（端到端真机效果待实测）。
+
+---
+
+## 调试与可用性修复（用户实测反馈）
+
+### 根因诊断
+- **import/录音"无反应"**：磁盘上的 parakeet 模型是旧 Tauri 的 **ONNX 格式**（encoder-model.int8.onnx），FluidAudio(CoreML) 无法加载；
+  且我的 catalog 名无 -int8 后缀 → discoverModels 判 missing → resolveEngine 抛错被静默 catch → 无任何反馈。
+- **"Unable to Check For Updates"**：Sparkle 用占位 feed(example.com)+空公钥，startingUpdater:true 启动即失败。
+
+### 修复
+1. **Sparkle**：UpdaterService 仅当 Info.plist 配了真实 SUFeedURL(非 example.com)+SUPublicEDKey 才启动 updater；否则不启动、菜单项移除。
+2. **权限**：新增 PermissionService；AppModel.bootstrap 启动时请求麦克风(AVCaptureDevice)+屏幕录制(CGRequestScreenCaptureAccess)弹窗。
+3. **Parakeet 模型**：改用 FluidAudio 自管 CoreML 下载 `AsrModels.download(to:version:progressHandler:)` + `modelsExist(at:)` 判可用 +
+   `load(from:)`；catalog/默认名统一 `parakeet-tdt-0.6b-v3`（无 -int8）。下载进度接 DownloadProgress.fractionCompleted。
+4. **错误可见**：AppModel 加 statusMessage/errorMessage/importProgress；导入/录音/下载失败弹 alert；录音前校验权限+模型并给中文提示。
+5. **UI 重构**：Theme(卡片/InlineBanner)；RootView 路由(home/meeting/settings)；**设置/转译移入主窗口** SettingsPage(分段:Summary/
+   Transcription/Models)，移除独立 Settings Scene 与菜单栏更新入口；RecordingHomeView 波形动画+模型未就绪下载门控；
+   MeetingDetailView 结构化摘要块渲染(heading/bullet/text)；SidebarView 导航+导入。
+
+### ✅ 实测验证（用户素材 /Desktop/Personal ai meeting 1.m4a，12.9MB ~22.5min）
+- Parakeet v3 CoreML 自动下载成功（470MB，Encoder/Decoder/Preprocessor/Joint .mlmodelc + vocab）。
+- 导入 pipeline 跑通：解码→VAD→逐段转录→落库，**39 段带时间戳转写（0.7s→1354.9s 覆盖全程）**，
+  识别出 "Oh, I think that's a good one." / "What's a cron job?" 等。
+- 转写质量受模型+多语种/噪声音频影响（部分杂乱）；可后续用真 Silero VAD / 调阈值 / 切 Whisper large-v3 提升。
+
+### 已知待改进
+- Whisper 模型 discoverModels 目录名检测（WhisperKit 下载到嵌套目录，与 catalog 短名不一致）——Parakeet(默认)不受影响。
+- 实时录音需用户授予麦克风/屏幕录制权限后实测（import 路径已证明引擎链路）。
