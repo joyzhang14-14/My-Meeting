@@ -97,6 +97,11 @@ struct TranscriptionSettingsTab: View {
     @Environment(AppModel.self) private var model
     @State private var provider = "parakeet"
     @State private var language = "auto"
+    @State private var cloudKey = ""
+    @State private var cloudKeySaved = false
+
+    private let cloudProviders = ["elevenlabs", "assemblyai", "deepgram"]
+    private var isCloud: Bool { cloudProviders.contains(provider) }
 
     private var availableLanguages: [Languages.Lang] {
         provider == "parakeet" ? Languages.autoOnly : Languages.long
@@ -109,8 +114,19 @@ struct TranscriptionSettingsTab: View {
                     Text("Parakeet (FluidAudio, fast, multilingual)").tag("parakeet")
                     Text("Qwen3-ASR (MLX, best for Chinese)").tag("qwen3-asr")
                     Text("Whisper (WhisperKit)").tag("localWhisper")
+                    Divider()
+                    Text("ElevenLabs Scribe (cloud)").tag("elevenlabs")
+                    Text("AssemblyAI (cloud)").tag("assemblyai")
+                    Text("Deepgram (cloud)").tag("deepgram")
                 }
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
+            }
+            if isCloud {
+                SwiftUI.Section("API Key") {
+                    SecureField("\(provider) API Key", text: $cloudKey)
+                    Button("Save Key") { saveCloudKey() }.buttonStyle(.borderedProminent).controlSize(.small)
+                    if cloudKeySaved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
+                }
             }
             SwiftUI.Section("Language") {
                 Picker("Spoken language", selection: $language) {
@@ -131,7 +147,11 @@ struct TranscriptionSettingsTab: View {
             if new == "parakeet", !Languages.autoOnly.contains(where: { $0.code == language }) {
                 language = "auto"   // parakeet 仅支持 auto
             }
+            cloudKeySaved = false
             saveProvider(new)
+            if cloudProviders.contains(new) {
+                Task { cloudKey = ((try? await SettingsRepository(dbPool: model.dbPool).getTranscriptApiKey(provider: new)) ?? nil) ?? "" }
+            }
         }
         .onChange(of: language) { _, new in model.setLanguage(new) }
     }
@@ -140,6 +160,7 @@ struct TranscriptionSettingsTab: View {
         switch provider {
         case "qwen3-asr": return "Local MLX/ANE. Strong Chinese / mixed Chinese-English. Needs model download (~2.3 GB)."
         case "localWhisper": return "Local CoreML/ANE, high accuracy, supports translation."
+        case "elevenlabs", "assemblyai", "deepgram": return "云端流式转录（WebSocket）。需填 API Key；按量计费、需联网。"
         default: return "Local CoreML/ANE, 120-190× realtime, multilingual."
         }
     }
@@ -147,6 +168,15 @@ struct TranscriptionSettingsTab: View {
     private func load() async {
         if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getTranscriptConfig() { provider = cfg.provider }
         language = model.languagePreference
+        if isCloud { cloudKey = ((try? await SettingsRepository(dbPool: model.dbPool).getTranscriptApiKey(provider: provider)) ?? nil) ?? "" }
+    }
+
+    private func saveCloudKey() {
+        let p = provider, k = cloudKey
+        Task {
+            try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptApiKey(provider: p, apiKey: k)
+            cloudKeySaved = true
+        }
     }
 
     private func saveProvider(_ provider: String) {
@@ -154,6 +184,7 @@ struct TranscriptionSettingsTab: View {
         switch provider {
         case "localWhisper": m = AppConstants.defaultWhisperModel
         case "qwen3-asr": m = AppConstants.defaultQwenModel
+        case "elevenlabs", "assemblyai", "deepgram": m = provider
         default: m = AppConstants.defaultParakeetModel
         }
         Task {

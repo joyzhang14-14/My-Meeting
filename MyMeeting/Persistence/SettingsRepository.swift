@@ -130,9 +130,10 @@ struct SettingsRepository: Sendable {
     private func transcriptColumn(for provider: String) throws -> String? {
         switch provider {
         case "localWhisper": return "whisperApiKey"
-        case "parakeet": return nil
+        case "parakeet", "qwen3-asr": return nil
         case "deepgram": return "deepgramApiKey"
-        case "elevenLabs": return "elevenLabsApiKey"
+        case "elevenlabs": return "elevenLabsApiKey"           // T-07：统一小写
+        case "assemblyai": return "whisperApiKey"             // 无专列，复用作存在性标记；key 实读 Keychain（§12.7）
         case "groq": return "groqApiKey"
         case "openai": return "openaiApiKey"
         default: throw PersistenceError.invalidInput("Invalid transcript provider: \(provider)")
