@@ -184,5 +184,15 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
+    // 13) speakers 声纹库（跨会议复用：name + 256 维 embedding BLOB）
+    migrator.registerMigration("20260606020000_create_speakers") { db in
+        try db.create(table: "speakers") { t in
+            t.column("id", .text).primaryKey()
+            t.column("name", .text).notNull()
+            t.column("embedding", .blob).notNull()
+            t.column("created_at", .text).notNull()
+        }
+    }
+
     return migrator
 }

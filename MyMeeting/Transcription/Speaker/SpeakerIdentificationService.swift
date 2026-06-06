@@ -18,7 +18,7 @@ actor SpeakerIdentificationService {
 
     /// 识别并写库；返回识别到的说话人数（0=无音频/无语音）。
     @discardableResult
-    func identify(meetingID: String, dbPool: DatabasePool,
+    func identify(meetingID: String, dbPool: DatabasePool, expectedSpeakerIDs: [String]? = nil,
                   progress: @escaping @Sendable (Int, String) -> Void) async throws -> Int {
         guard !inProgress else { throw AudioError.configurationError }
         inProgress = true; defer { inProgress = false }
@@ -27,8 +27,13 @@ actor SpeakerIdentificationService {
         guard let audio = findAudio(folderPath: meta?.folderPath) else { throw AudioError.configurationError }
         progress(5, "Decoding audio")
         let samples = try AudioDecoder.decode16kMono(url: audio)
+        // 已知声纹（会前选中的，或全部）→ 匹配到的段直接显示真名
+        let profiles = try await SpeakerRepository(dbPool: dbPool).all()
+        let known = profiles
+            .filter { expectedSpeakerIDs == nil || expectedSpeakerIDs!.contains($0.id) }
+            .map { DiarizationService.Known(id: $0.id, name: $0.name, vector: $0.vector) }
         progress(20, "Identifying speakers (first run downloads a model)")
-        let turns = try await diarizer.diarize(samples16k: samples)
+        let turns = try await diarizer.diarize(samples16k: samples, known: known)
         guard !turns.isEmpty else { return 0 }
 
         progress(85, "Assigning speakers")
