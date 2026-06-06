@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import GRDB
 
 /// Training：声纹库管理（主动录 30s / 导入文件 / 改名 / 删除）。
 struct TrainingSettingsTab: View {
@@ -9,6 +10,7 @@ struct TrainingSettingsTab: View {
     @State private var renameTarget: SpeakerProfile?
     @State private var renameDraft = ""
     @State private var speakerModel = ConfigStore.snapshot.general.speakerModel
+    @State private var observation: AnyDatabaseCancellable?   // 实时刷新：观察 speakers 表写入
 
     var body: some View {
         Form {
@@ -66,7 +68,8 @@ struct TrainingSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .task { await reload() }
+        .task { await reload(); startObserving() }
+        .onDisappear { observation?.cancel(); observation = nil }
         .sheet(isPresented: $showAdd) { AddSpeakerSheet { await reload() } }
         .alert("Rename voice", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField("Name", text: $renameDraft)
@@ -82,6 +85,17 @@ struct TrainingSettingsTab: View {
     }
 
     private func reload() async { speakers = await model.enrolledSpeakers() }
+
+    /// 观察 speakers 表写入 → 自动重载（会议里改名触发的被动建档也即时出现，无需重开）。
+    private func startObserving() {
+        observation?.cancel()
+        let obs = ValueObservation.tracking { db -> Int in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM speakers") ?? 0
+        }
+        observation = obs.start(in: model.dbPool, scheduling: .async(onQueue: .main),
+            onError: { _ in },
+            onChange: { _ in Task { @MainActor in await reload() } })
+    }
 
     /// 模型 id → 友好名（列表里标注声纹是为哪个模型训练的）。
     private func modelLabel(_ id: String) -> String {
