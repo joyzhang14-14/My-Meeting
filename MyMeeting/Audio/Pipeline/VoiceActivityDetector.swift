@@ -1,5 +1,4 @@
 import Foundation
-import FluidAudio
 import OSLog
 
 struct SpeechSegment: Sendable {
@@ -23,8 +22,6 @@ actor VoiceActivityDetector {
     private let postSpeechPadSamples = 16_000 * 400 / 1000  // 400ms
     private let minSpeechSamples = 16_000 * 250 / 1000      // 250ms
 
-    // Silero（仅 sileroSegments 批处理用；实时 process 走 RMS）
-    private let vad: VadManager?
 
     private var buffer: [Float] = []
     private var inSpeech = false
@@ -36,29 +33,9 @@ actor VoiceActivityDetector {
     init(sampleRate: Int, redemptionTimeMs: Int) async throws {
         inputSampleRate = sampleRate
         redemptionFrames = Int(ceil(Double(redemptionTimeMs) / 32.0))
-        // Silero 仅用于批处理整段分割（sileroSegments，导入/重转录）。
-        // 实时 process() 走 RMS 能量切段（流式 Silero 概率在实时链路不稳，会漏段）。
-        vad = try? await VadManager(config: VadConfig(defaultThreshold: 0.5))
+        // RMS 能量切段（已验证可靠）；Silero 在偏安静录音上漏检严重，已移除。
         enterThreshold = 0.02
         exitThreshold = 0.01
-    }
-
-    nonisolated var sileroAvailableHint: Bool { true }
-
-    /// 整段语音分割（Silero 直出；供批处理/导入用）。失败返回 nil 由调用方走 RMS。
-    func sileroSegments(_ samples16k: [Float], redemptionTimeMs: Int) async -> [SpeechSegment]? {
-        guard let vad else { return nil }
-        let cfg = VadSegmentationConfig(minSpeechDuration: 0.25,
-                                        minSilenceDuration: max(0.25, Double(redemptionTimeMs) / 1000.0),
-                                        speechPadding: 0.30)
-        guard let segs = try? await vad.segmentSpeech(samples16k, config: cfg) else { return nil }
-        return segs.map { s in
-            let start = max(0, min(s.startSample(sampleRate: 16_000), samples16k.count))
-            let end = max(start, min(s.endSample(sampleRate: 16_000), samples16k.count))
-            return SpeechSegment(samples: Array(samples16k[start..<end]),
-                                 startTimestampMs: s.startTime * 1000, endTimestampMs: s.endTime * 1000,
-                                 confidence: 0.9)
-        }
     }
 
     func process(_ samples: [Float]) async throws -> [SpeechSegment] {
@@ -147,11 +124,7 @@ extension VoiceActivityDetector {
         let largeFileThreshold = 960_000
         let chunkSize = 160_000
         let vad = try await VoiceActivityDetector(sampleRate: 16_000, redemptionTimeMs: redemptionTimeMs)
-        // Silero 直出整段分割（质量优先）；失败回退 RMS 流式
-        if let silero = await vad.sileroSegments(samplesMono16k, redemptionTimeMs: redemptionTimeMs) {
-            _ = progress(100, silero.count)
-            return silero
-        }
+        // 用 RMS 能量切段（已验证：22 分钟→39 段）。Silero 在偏安静录音上漏检严重，不再优先。
         var segments: [SpeechSegment] = []
         if samplesMono16k.count <= largeFileThreshold {
             segments = try await vad.process(samplesMono16k)
