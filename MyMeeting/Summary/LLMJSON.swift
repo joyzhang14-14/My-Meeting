@@ -56,7 +56,7 @@ enum LLMJSON {
             }
             i = s.index(after: i)
         }
-        throw Failure.unbalancedBrackets(opened: depth + 1, closed: 0)
+        throw Failure.unbalancedBrackets(opened: depth, closed: 0)
     }
 
     /// 去掉 ```json … ``` markdown fence。

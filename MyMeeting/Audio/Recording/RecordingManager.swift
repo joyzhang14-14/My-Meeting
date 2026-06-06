@@ -123,6 +123,7 @@ actor RecordingManager {
     @discardableResult
     func stop() async throws -> (folderURL: URL?, meetingName: String?) {
         guard await state.isRecording else { return (nil, nil) }
+        watchdogTask?.cancel(); watchdogTask = nil
         let activeDuration = await state.getActiveRecordingDuration()
 
         await stopStreamsAndForceFlush()

@@ -5,11 +5,12 @@ import Foundation
 /// 用在转录路径（处理完整 segment 缓冲，16kHz mono）：归一化让安静会议电平一致、谱减去底噪、可选滤背景音乐。
 enum AudioPreprocessor {
 
-    /// 归一化 →（可选）音乐过滤 → 谱减降噪。
+    /// 归一化 →（可选）音乐过滤。
+    /// 注：原 screenpipe 谱减降噪经审查为 no-op（标量噪声功率 vs vDSP 缩放后的 bin 功率量纲不匹配，gain≈1），
+    /// 已移除该无效且耗 CPU 的步骤；如需真降噪需改逐频段噪声谱估计（后续）。
     static func process(_ samples: [Float], filterMusic: Bool) -> [Float] {
         var out = normalizeV2(samples)
         if filterMusic { filterMusicFrames(&out) }
-        out = spectralSubtract(out)
         return out
     }
 

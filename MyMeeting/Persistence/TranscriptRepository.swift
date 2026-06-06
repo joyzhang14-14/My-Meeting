@@ -11,7 +11,7 @@ struct TranscriptRepository: Sendable {
     func segmentTimes(meetingID: String) async throws -> [(id: String, start: Double, end: Double)] {
         try await dbPool.read { db in
             try Row.fetchAll(db, sql: """
-                SELECT id, COALESCE(audioStartTime, 0) AS s, COALESCE(audioEndTime, 0) AS e
+                SELECT id, COALESCE(audio_start_time, 0) AS s, COALESCE(audio_end_time, 0) AS e
                 FROM transcripts WHERE meeting_id = :mid ORDER BY s
                 """, arguments: ["mid": meetingID])
                 .map { (id: $0["id"], start: $0["s"], end: $0["e"]) }
@@ -98,11 +98,13 @@ struct TranscriptRepository: Sendable {
         return try await dbPool.read { db in
             // 短查询（<3 字符）trigram 无法匹配 → LIKE 兜底
             if trimmed.count < 3 {
+                let escaped = trimmed.replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
                 let rows = try Row.fetchAll(db, sql: """
                     SELECT m.id AS mid, m.title AS title, t.transcript AS transcript, t.timestamp AS ts
                     FROM transcripts t JOIN meetings m ON m.id = t.meeting_id
-                    WHERE t.transcript LIKE :like ORDER BY t.timestamp DESC LIMIT 100
-                    """, arguments: ["like": "%\(trimmed)%"])
+                    WHERE t.transcript LIKE :like ESCAPE '\\' ORDER BY t.timestamp DESC LIMIT 100
+                    """, arguments: ["like": "%\(escaped)%"])
                 return rows.map { row in
                     TranscriptSearchResult(id: row["mid"], title: row["title"],
                         matchContext: makeMatchContext(row["transcript"], query: trimmed), timestamp: row["ts"])

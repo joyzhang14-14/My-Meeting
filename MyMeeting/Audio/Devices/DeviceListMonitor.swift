@@ -38,10 +38,13 @@ final class DeviceListMonitor {
         let all = (try? AudioDeviceService().availableDevices()) ?? []
         inputs = all.filter { $0.deviceType == .input }
         outputs = all.filter { $0.deviceType == .output }
+        var nameToID: [String: AudioDeviceID] = [:]
+        for id in (try? CoreAudioDevice.allDeviceIDs()) ?? [] {
+            if let name = try? CoreAudioDevice.name(of: id) { nameToID[name] = id }
+        }
         transport = [:]
         for d in all {
-            if let id = try? CoreAudioDevice.allDeviceIDs().first(where: { (try? CoreAudioDevice.name(of: $0)) == d.name }),
-               let tt = try? CoreAudioDevice.transportType(of: id) {
+            if let id = nameToID[d.name], let tt = try? CoreAudioDevice.transportType(of: id) {
                 transport[d.id] = tt
             }
         }

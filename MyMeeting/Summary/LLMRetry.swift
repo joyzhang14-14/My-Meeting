@@ -6,8 +6,10 @@ enum LLMRetry {
     /// 是否值得重试。保守：不确定就重试（宁可多试也别假装失败）。
     static func isRetryable(_ error: Error) -> Bool {
         if let ue = error as? URLError {
-            return ue.code != .userAuthenticationRequired   // 网络类一律重试
+            if ue.code == .cancelled { return false }              // Task 取消 → 不重试
+            return ue.code != .userAuthenticationRequired          // 网络类一律重试
         }
+        if error is CancellationError { return false }
         if case ProviderError.noAPIKey = error { return false }   // 没配 key，重试无意义
         let msg = error.localizedDescription.lowercased()
         let userRequired = ["401", "unauthorized", "invalid api key", "api key not found", "authentication",
@@ -28,7 +30,8 @@ enum LLMRetry {
             catch {
                 lastError = error
                 guard isRetryable(error), attempt < maxAttempts - 1 else { throw error }
-                let delayMs = min(baseDelayMs << UInt64(attempt), 8000)
+                let shift = min(UInt64(attempt), 13)   // 防左移溢出
+                let delayMs = min(baseDelayMs << shift, 8000)
                 try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
             }
         }
