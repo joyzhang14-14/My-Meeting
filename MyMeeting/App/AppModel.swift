@@ -17,6 +17,8 @@ final class AppModel {
     let analytics = AnalyticsService()
     let importService = AudioImportService()
     let retranscriptionService = RetranscriptionService()   // §8.5
+    let recovery = RecoveryModel()                            // REC-02
+    var showRecovery = false
     var retranscribing = false
     var languagePreference: String = UserDefaults.standard.string(forKey: "primaryLanguage") ?? "auto"
 
@@ -81,6 +83,8 @@ final class AppModel {
         await notifications.setConsent(true)
         _ = await notifications.requestAuthorization()
         await refreshModelReady()
+        recovery.scan()                       // REC-02：检测崩溃残留录音
+        showRecovery = !recovery.items.isEmpty
         try? await transcription.prewarm()
     }
 
@@ -211,7 +215,7 @@ final class AppModel {
 
     // MARK: - 导入
 
-    func importAudio(url: URL) async {
+    func importAudio(url: URL, languageOverride: String? = nil) async {
         errorMessage = nil
         guard importService.validate(url: url) else { errorMessage = "不支持的音频格式。"; return }
         guard !importing else { return }
@@ -221,7 +225,7 @@ final class AppModel {
         }
         importing = true; importProgress = 0; statusMessage = "解码音频…"
         defer { importing = false; importProgress = nil; statusMessage = nil }
-        let (lang, task) = resolveTranscriptionLanguage(languagePreference)
+        let (lang, task) = resolveTranscriptionLanguage(languageOverride ?? languagePreference)
         do {
             let engine = try await transcription.resolveEngine()
             let mid = try await importService.start(

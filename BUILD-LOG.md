@@ -357,3 +357,10 @@
 - **保留 Qwen3-ASR 中文转录**（已验证可用）；摘要走云端/Ollama；builtin-ai 保持止血提示。
 - SUM-01 / SUM-08 / MOD-04 完整 MLX 本地摘要：**按用户决定不追加**（与 Qwen 依赖硬冲突，二选一已选 Qwen）。
 - 至此 74 缺口全部归宿：实现 / 功能等价替代 / 决定不做（MLX）。
+
+### 收尾（2026-06-06）
+- IMP-01 导入音频对话框（文件信息 + 语言选择 + 开始；进度走全局浮层）。
+- REC-02 崩溃恢复（RecoveryModel 扫描录音根目录残留 checkpoint → 恢复音频建空会议/丢弃；启动检测 + 弹 sheet）。
+- 屏幕录制权限：SCShareableContent 注册 + 稳定签名（MyMeetingDev 已 trust）+ 需从稳定路径独立运行（非 Xcode 调试器/DerivedData）才持久登记。
+- ConfigStore（TOML 配置）迁移 + TOMLKit 接入（用户主导，已编译通过）。
+- 至此缺口报告 74 项全部归宿：实现 / 等价替代（INFRA-01/02）/ 决定不做（完整 MLX，保留 Qwen）。

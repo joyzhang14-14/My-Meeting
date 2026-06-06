@@ -14,6 +14,9 @@ struct RootView: View {
         }
         .frame(minWidth: 980, minHeight: 640)
         .overlay(alignment: .bottom) { progressOverlay }
+        .sheet(isPresented: Binding(get: { model.showRecovery }, set: { model.showRecovery = $0 })) {
+            TranscriptRecoveryView()
+        }
         .task { await model.bootstrap() }
         .alert("出错了", isPresented: Binding(
             get: { model.errorMessage != nil },

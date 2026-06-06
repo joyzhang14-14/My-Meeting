@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var showImporter = false
+    @State private var pendingImport: PendingImport?
     @State private var deleteTarget: Meeting?
     @State private var renameTarget: Meeting?
     @State private var renameText = ""
@@ -67,14 +68,9 @@ struct SidebarView: View {
         .onChange(of: model.searchText) { _, q in Task { await model.search(q) } }
         .frame(minWidth: 230)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
-            if case .success(let url) = result {
-                let ok = url.startAccessingSecurityScopedResource()
-                Task {
-                    await model.importAudio(url: url)
-                    if ok { url.stopAccessingSecurityScopedResource() }
-                }
-            }
+            if case .success(let url) = result { pendingImport = PendingImport(url: url) }
         }
+        .sheet(item: $pendingImport) { p in ImportAudioDialog(pending: p) }
         .sheet(item: $renameTarget) { m in
             VStack(alignment: .leading, spacing: 14) {
                 Text("重命名会议").font(.headline)

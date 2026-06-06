@@ -13,9 +13,9 @@
 - [x] UI-REC-07 权限警告(WARN-01) / UI-REC-04 语言 / UI-REC-01 设备选择   ◻ 余 UI-REC-09 虚拟化/10 去重
 - [x] SET-01 五Tab(Summary/Transcription/Recording/Models/Notifications/Beta/About) / MOD-03 云端key / REC-01 / NOTIF-SETTINGS-UI / NOTIF-01 / BETA-01 / ABOUT-01 / ANL-01(基础)
 - [x] MOD-01 模型五态(corrupted/Repair/进度%) / SET-02(SummarySettingsTab+custom-openai已覆盖) / PREF-01(并入Notif/About)
-- [ ] REC-02 崩溃恢复(音频checkpoint在引擎层,跨会议UI延后)
+- [x] REC-02 崩溃恢复(扫描残留checkpoint→恢复音频建会议/丢弃, RecoveryModel+TranscriptRecoveryView)
 - [x] IMP-02 导入进度浮层
-- [x] DBIMP-01 首启自动导入旧库(manual chooser UI延后) ◻ IMP-01高级选项 / INFRA-01(直连repo替代) / INFRA-02(alert/banner替代)
+- [x] DBIMP-01 首启自动导入旧库 / IMP-01 导入对话框(语言选择) ◻ INFRA-01(直连repo替代)/INFRA-02(alert/banner替代)
 
 ## Wave 3 · 整块功能
 - [x] T-01 云端流式(§12, 3引擎+路由+录音分支+partial/final, 待真实账号实测) / T-08 partial/final
