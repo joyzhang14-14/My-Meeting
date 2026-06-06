@@ -232,13 +232,13 @@ struct ModelsSettingsTab: View {
             SwiftUI.Section("Parakeet Models") {
                 ForEach(parakeetModels) { m in
                     row(name: m.name, label: m.name, desc: m.description, sizeMB: m.sizeMB,
-                        available: m.status == .available, kind: .parakeet)
+                        available: m.status == .available, corrupted: isCorrupted(m.status), kind: .parakeet)
                 }
             }
             SwiftUI.Section("Whisper Models") {
                 ForEach(whisperModels) { m in
                     row(name: m.name, label: m.name, desc: m.description, sizeMB: m.sizeMB,
-                        available: m.status == .available, kind: .whisper)
+                        available: m.status == .available, corrupted: isCorrupted(m.status), kind: .whisper)
                 }
             }
         }
@@ -246,8 +246,11 @@ struct ModelsSettingsTab: View {
         .task { await refresh() }
     }
 
+    private func isCorrupted(_ s: ParakeetModelStatus) -> Bool { if case .corrupted = s { return true }; return false }
+    private func isCorrupted(_ s: WhisperModelStatus) -> Bool { if case .corrupted = s { return true }; return false }
+
     @ViewBuilder
-    private func row(name: String, label: String, desc: String, sizeMB: UInt32, available: Bool, kind: Kind) -> some View {
+    private func row(name: String, label: String, desc: String, sizeMB: UInt32, available: Bool, corrupted: Bool = false, kind: Kind) -> some View {
         HStack {
             VStack(alignment: .leading) {
                 Text(label)
@@ -255,10 +258,13 @@ struct ModelsSettingsTab: View {
             }
             Spacer()
             if let p = dl.progress[name] {
-                ProgressView(value: p).frame(width: 90)
+                HStack(spacing: 6) { ProgressView(value: p).frame(width: 90); Text("\(Int(p*100))%").font(.caption).foregroundStyle(.secondary) }
             } else if available {
                 Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
                 Button("Delete", role: .destructive) { delete(name, kind: kind) }
+            } else if corrupted {
+                Label("Corrupted", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.caption)
+                Button("Repair") { delete(name, kind: kind); download(name, kind: kind) }.buttonStyle(.borderedProminent).controlSize(.small)
             } else {
                 Button("Download") { download(name, kind: kind) }.buttonStyle(.borderedProminent).controlSize(.small)
             }

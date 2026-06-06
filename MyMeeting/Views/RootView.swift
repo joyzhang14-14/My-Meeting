@@ -13,6 +13,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 980, minHeight: 640)
+        .overlay(alignment: .bottom) { progressOverlay }
         .task { await model.bootstrap() }
         .alert("出错了", isPresented: Binding(
             get: { model.errorMessage != nil },
@@ -20,6 +21,29 @@ struct RootView: View {
             Button("好") { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
+        }
+    }
+
+    /// 全局进度浮层（IMP-02 导入 / 重转录 / 模型下载）。
+    @ViewBuilder
+    private var progressOverlay: some View {
+        let p = model.importProgress ?? model.modelDownloadProgress
+        if model.importing || model.retranscribing || model.modelDownloadProgress != nil {
+            HStack(spacing: 12) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.statusMessage ?? "处理中…").font(.callout)
+                    if let p { ProgressView(value: p).frame(width: 220) }
+                }
+                if model.importing {
+                    Button("取消") { Task { await model.importService.cancel() } }.controlSize(.small)
+                }
+            }
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .shadow(radius: 8)
+            .padding(.bottom, 24)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 

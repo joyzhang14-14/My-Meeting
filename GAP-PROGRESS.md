@@ -12,8 +12,10 @@
 - [x] UI-SIDEBAR-RENAME-MENU / UI-SIDEBAR-SEARCH(DATA-FTS-UI)
 - [x] UI-REC-07 权限警告(WARN-01) / UI-REC-04 语言 / UI-REC-01 设备选择   ◻ 余 UI-REC-09 虚拟化/10 去重
 - [x] SET-01 五Tab(Summary/Transcription/Recording/Models/Notifications/Beta/About) / MOD-03 云端key / REC-01 / NOTIF-SETTINGS-UI / NOTIF-01 / BETA-01 / ABOUT-01 / ANL-01(基础)
-- [ ] SET-02 摘要provider完整配置 / MOD-01 模型五态 / PREF-01(并入About/Notif) / REC-02 崩溃恢复
-- [ ] BETA-01 / DBIMP-01 / IMP-01 / INFRA-01 ConfigModel
+- [x] MOD-01 模型五态(corrupted/Repair/进度%) / SET-02(SummarySettingsTab+custom-openai已覆盖) / PREF-01(并入Notif/About)
+- [ ] REC-02 崩溃恢复(音频checkpoint在引擎层,跨会议UI延后)
+- [x] IMP-02 导入进度浮层
+- [ ] DBIMP-01 旧库导入UI / IMP-01 导入高级选项对话框 / INFRA-01 ConfigModel(直连repo已替代) / INFRA-02 ToastCenter(alert+banner已替代)
 
 ## Wave 3 · 整块功能
 - [x] T-01 云端流式(§12, 3引擎+路由+录音分支+partial/final, 待真实账号实测) / T-08 partial/final
