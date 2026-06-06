@@ -16,6 +16,8 @@ struct MeetingDetailView: View {
     @State private var generating = false
     @State private var showDeleteConfirm = false
     @State private var folderPath: String?
+    @State private var editingSummary = false
+    @State private var summaryDraft: SummaryResponse?
 
     // 标题编辑
     @State private var editingTitle = false
@@ -172,17 +174,34 @@ struct MeetingDetailView: View {
                 Button { Task { await generate() } } label: {
                     Label(summary == nil ? "Generate Summary" : "Regenerate", systemImage: "sparkles")
                 }.disabled(d.transcripts.isEmpty)
-                if summary != nil {
+                if summary != nil, !editingSummary {
                     Button { copySummary() } label: { Label("Copy", systemImage: "doc.on.doc") }
                     Button { showExporter = true } label: { Label("Export .md", systemImage: "square.and.arrow.up") }
+                    Button { summaryDraft = summary; editingSummary = true } label: { Label("Edit", systemImage: "pencil") }
+                }
+                if editingSummary {
+                    Button { saveSummaryEdits() } label: { Label("Save", systemImage: "checkmark") }.buttonStyle(.borderedProminent)
+                    Button("Cancel") { editingSummary = false; summaryDraft = nil }
                 }
             }
             Spacer()
         }
         ScrollView {
-            if let s = summary { SummaryContentView(summary: s) }
+            if editingSummary, summaryDraft != nil {
+                SummaryEditorView(summary: Binding(get: { summaryDraft ?? summary! }, set: { summaryDraft = $0 }))
+            } else if let s = summary { SummaryContentView(summary: s) }
             else if let e = summaryError { InlineBanner(kind: .error, text: e) }
             else if !generating { InlineBanner(kind: .info, text: "No summary yet.") }
+        }
+    }
+
+    private func saveSummaryEdits() {
+        guard let draft = summaryDraft else { return }
+        editingSummary = false
+        summary = draft
+        Task {
+            _ = try? await SummaryRepository(dbPool: model.dbPool).updateMeetingSummary(meetingID: meetingID, summary: draft)
+            summaryDraft = nil
         }
     }
 
