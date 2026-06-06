@@ -1,7 +1,7 @@
 name: MyMeeting
 
 options:
-  bundleIdPrefix: com.meetily
+  bundleIdPrefix: com.joyzhang
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true

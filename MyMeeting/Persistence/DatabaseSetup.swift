@@ -43,11 +43,18 @@ enum DatabaseSetup {
         return AppDatabase(dbPool: pool)
     }
 
-    /// 首启：从遗留库导入（同 schema 早期子集 → 文件拷贝 + 标准迁移补列）。
+    /// 首启：从遗留库（含真 Meetily 库）导入——**拷贝**到本 app 自己的库后再打开，绝不打开来源原库。
+    /// 一并拷贝可能存在的 -wal/-shm，避免来源未 checkpoint 的数据丢失。
     static func importLegacy(mainDBURL: URL, legacyDBURL: URL) async throws -> AppDatabase {
         try ensureAppDataDir()
-        if !FileManager.default.fileExists(atPath: mainDBURL.path) {
-            try FileManager.default.copyItem(at: legacyDBURL, to: mainDBURL)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: mainDBURL.path) {
+            try fm.copyItem(at: legacyDBURL, to: mainDBURL)
+            for ext in ["-wal", "-shm"] {
+                let src = URL(fileURLWithPath: legacyDBURL.path + ext)
+                let dst = URL(fileURLWithPath: mainDBURL.path + ext)
+                if fm.fileExists(atPath: src.path) { try? fm.copyItem(at: src, to: dst) }
+            }
         }
         return AppDatabase(dbPool: try openWithWALRecovery(mainDBURL: mainDBURL))
     }

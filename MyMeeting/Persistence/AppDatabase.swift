@@ -16,14 +16,21 @@ struct AppDatabase: Sendable {
     let dbPool: DatabasePool
 }
 
-/// 路径解析（文件名是魔法常量，照搬原前端）。
+/// 路径解析。本 app 数据目录与库名与 Meetily 完全隔离；另给出 Meetily 库位置仅供「可选导入」。
 enum DatabasePaths {
-    static var appDataDir: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent(AppConstants.bundleID, isDirectory: true)
+    static var appSupportBase: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
     }
-    static var mainDBURL: URL { appDataDir.appendingPathComponent("meeting_minutes.sqlite") }
-    static var legacyDBURL: URL { appDataDir.appendingPathComponent("meeting_minutes.db") }
+    /// 本 app 自己的数据目录（com.joyzhang.mymeeting）。
+    static var appDataDir: URL { appSupportBase.appendingPathComponent(AppConstants.bundleID, isDirectory: true) }
+    static var mainDBURL: URL { appDataDir.appendingPathComponent("mymeeting.sqlite") }
+    /// 本 app 自身目录里可能的旧 .db（自身历史遗留，非 Meetily）。
+    static var legacyDBURL: URL { appDataDir.appendingPathComponent("mymeeting.db") }
+
+    /// —— 旧 Meetily（com.meetily.ai）的库位置：**只读来源**，仅用于「导入旧数据」拷贝，绝不打开/写入原库。
+    static var legacyMeetilyDir: URL { appSupportBase.appendingPathComponent(AppConstants.legacyMeetilyBundleID, isDirectory: true) }
+    static var legacyMeetilyMainURL: URL { legacyMeetilyDir.appendingPathComponent("meeting_minutes.sqlite") }
+    static var legacyMeetilyDBURL: URL { legacyMeetilyDir.appendingPathComponent("meeting_minutes.db") }
 }
 
 /// DatabasePool 配置 + prepareDatabase（PRAGMA）。开外键 + WAL + synchronous=NORMAL。

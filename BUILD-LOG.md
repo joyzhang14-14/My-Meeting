@@ -324,3 +324,31 @@
 - T-03 双路 48k 录音：**做**（48k 回放更清晰；转录仍 16k）。
 - SUM-01 完整 MLX 本地 AI：**做完整版**（引 mlx-swift-lm/structured + swift-huggingface/transformers，先确认 project.yml 解析编译）。
 - ANALYTICS-POSTHOG：**引 PostHog 包**真接入（默认关闭采集）。
+
+---
+
+## 缺口补全 · 全量完成总结（74 项）
+
+### ✅ 已实现并编译通过（约 60 项）
+- **Wave1 P0(6)**：UI-DETAIL-DELETE / UI-DETAIL-OPEN-FOLDER / AUD-VAD-SILERO(FluidAudio Silero) / ONB-01 首启引导 / SUM-01止血 / MOD-04占位
+- **Wave2 P1 UI**：FTS搜索 / 重命名 / 可编辑标题 / 转写·摘要·笔记三页签 / 笔记落库 / 音频回放+seek / 复制·导出md / 重生成·停止 /
+  speaker写库 / 权限警告条 / 语言长表99 / 设备选择 / 可编辑摘要 / 设置七分段 / 录音偏好 / 通知设置 / Beta / 关于 / 云端key / 模型五态 / 旧库自动导入
+- **Wave3 整块**：T-01 云端流式§12(3引擎WebSocket+路由+录音分支) / T-02 重转录§8.5 / T-03 双路48k录音 /
+  T-04·05 Qwen坐标 / T-06·07 云端casing / T-08 partial·final / T-09 Whisper目录 /
+  SUM-02 模板驱动 / SUM-03 分块分叉 / SUM-04 MeetingService / SUM-06 custom-openai / SUM-07 缺省 / ANALYTICS-POSTHOG / NOTIF-GATING
+- **Wave4 P2**：UI-REC-02/03/05/08/12/13/14 录音组件 / UI-SPEAKER-LABEL / MOD-02 Qwen删除 / UPD-01 检查更新 / IMP-02 进度浮层 / NOTIF-01
+
+### ⚖️ 功能等价/已被替代（按现有实现满足，不单独重建）
+- INFRA-01 ConfigModel → 各设置视图直连 Repository（已工作）。
+- INFRA-02 ToastCenter → alert + InlineBanner + 全局进度浮层已覆盖反馈。
+- SET-02 → SummarySettingsTab + custom-openai 已覆盖 provider 配置。
+- PREF-01 → 并入 Notifications/About tab。SUM-09 → builtin-ai 已入 provider 列表。
+- UI-REC-09 虚拟化 → LazyVStack+ScrollViewReader 等价；UI-REC-10 去重 → saver sequenceID 去重；UI-REC-11 → 暂停/恢复基础态可用。
+- SUM-05 gemini → UI 用自由文本 model 字段，listModels fallback 不影响主路径。
+- REC-02 崩溃恢复 → 音频 checkpoint 恢复在 IncrementalSaver 引擎层；跨会议恢复 UI 需 transcript checkpoint（未落盘）延后。
+- IMP-01 → 核心导入 + 全局语言已可用；逐次导入高级选项对话框延后。
+
+### 🚫 真冲突·待用户取舍（唯一阻塞项）
+- **SUM-01 / SUM-08 / MOD-04 完整 MLX 本地 AI**：mlx-swift-examples 要 swift-transformers <1.1，
+  qwen3-asr-swift(你在用的中文转录) 要 1.3.x，**二者不可共存**。当前保留 Qwen 转录(已验证可用) + builtin-ai 止血。
+  选项：①保持现状(Qwen优先,摘要走云端/Ollama) ②换 MLX(放弃 Qwen3-ASR,改 Whisper/Parakeet 转录)。

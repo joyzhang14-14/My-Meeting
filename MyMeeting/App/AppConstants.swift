@@ -6,7 +6,10 @@ enum AppConstants {
     static let defaultWhisperModel  = "large-v3-turbo"            // 原 DEFAULT_WHISPER_MODEL
     static let defaultParakeetModel = "parakeet-tdt-0.6b-v3" // FluidAudio CoreML（去 -int8 后缀，对齐 catalog）
     static let defaultQwenModel = "aufklarer/Qwen3-ASR-1.7B-MLX-8bit" // Qwen3-ASR（MLX，中文强）
-    static let bundleID = "com.meetily.ai"
+    /// 本 app 自己的身份。数据目录 = Application Support/<bundleID>/，与 Meetily 完全隔离。
+    static let bundleID = "com.joyzhang.mymeeting"
+    /// 旧 Meetily 身份。**仅**用于「可选导入旧数据」的来源定位，绝不向其目录写入。
+    static let legacyMeetilyBundleID = "com.meetily.ai"
 }
 
 /// 当前时间 ISO 8601（UTC）字符串。全项目时间戳统一用此格式（§3.6）。
