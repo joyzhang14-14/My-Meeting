@@ -57,7 +57,8 @@ actor WhisperEngine: TranscriptionEngine {
         var infos: [ModelInfo] = []
         var newCache: [String: WhisperModelStatus] = [:]
         for entry in whisperModelCatalog {
-            let dir = modelsDir.appendingPathComponent(entry.variant, isDirectory: true)
+            // T-09：WhisperKit 下载到嵌套目录（openai_whisper-<variant>），递归解析真实目录
+            let dir = resolvedModelDir(entry.variant) ?? modelsDir.appendingPathComponent(entry.variant, isDirectory: true)
             let status = computeStatus(dir: dir, entry: entry)
             newCache[entry.variant] = status
             infos.append(ModelInfo(name: entry.variant, path: dir, sizeMB: entry.sizeMB,
@@ -66,6 +67,21 @@ actor WhisperEngine: TranscriptionEngine {
         }
         modelStatusCache = newCache
         return infos
+    }
+
+    /// 解析 WhisperKit 实际落盘目录（直挂 or 嵌套 openai_whisper-<variant>）。
+    private func resolvedModelDir(_ variant: String) -> URL? {
+        let direct = modelsDir.appendingPathComponent(variant, isDirectory: true)
+        if FileManager.default.fileExists(atPath: direct.path), Self.directorySize(direct) > 1024 * 1024 { return direct }
+        guard let en = FileManager.default.enumerator(at: modelsDir, includingPropertiesForKeys: [.isDirectoryKey]) else { return nil }
+        for case let u as URL in en {
+            if (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+               u.lastPathComponent.hasSuffix(variant),
+               Self.directorySize(u) > 1024 * 1024 {
+                return u
+            }
+        }
+        return nil
     }
 
     private func computeStatus(dir: URL, entry: CatalogEntry) -> WhisperModelStatus {
