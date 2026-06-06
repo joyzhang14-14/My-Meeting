@@ -42,7 +42,7 @@ actor OpenAICompatibleProvider: SummaryProvider {
     func listModels() async throws -> [LLMModelInfo] {
         // OpenAI：仿 My-Portrait 用策展列表（干净可控，不在线拉一长串）。Gemini 也走 .openai，用 keychainAccount 区分。
         if kind == .openai, keychainAccount == "openai" {
-            return ["gpt-4o", "gpt-4o-mini", "o1", "o3-mini", "gpt-4-turbo"].map { LLMModelInfo(id: $0) }
+            return ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5.2"].map { LLMModelInfo(id: $0) }
         }
         let modelsURL = baseURL.appendingPathComponent("models")
         // OpenRouter 列模型公开无鉴权、无缓存、无过滤、会 throw
