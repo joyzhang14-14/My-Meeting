@@ -35,6 +35,22 @@ struct SidebarView: View {
                 }
             }
 
+            if !model.searchText.isEmpty {
+                Section("Search Results") {
+                    if model.searchResults.isEmpty {
+                        Text("No matches").font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(model.searchResults) { r in
+                        Button { model.openMeeting(r.id) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.title).lineLimit(1).foregroundStyle(.primary)
+                                Text(r.matchContext).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+
             Section("Meetings") {
                 if model.meetings.isEmpty {
                     Text("No meetings yet").font(.caption).foregroundStyle(.secondary)
@@ -55,6 +71,8 @@ struct SidebarView: View {
             }
         }
         .navigationTitle("My Meeting")
+        .searchable(text: Binding(get: { model.searchText }, set: { model.searchText = $0 }), prompt: "搜索转录内容")
+        .onChange(of: model.searchText) { _, q in Task { await model.search(q) } }
         .frame(minWidth: 230)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
             if case .success(let url) = result {

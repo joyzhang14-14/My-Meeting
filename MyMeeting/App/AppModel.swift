@@ -24,6 +24,8 @@ final class AppModel {
     var showSettings = false
     var showOnboarding = false
     var meetings: [Meeting] = []
+    var searchText = ""
+    var searchResults: [TranscriptSearchResult] = []
 
     // 瞬时状态
     var statusMessage: String?
@@ -128,6 +130,13 @@ final class AppModel {
     func setLanguage(_ lang: String) {
         languagePreference = lang
         UserDefaults.standard.set(lang, forKey: "primaryLanguage")
+    }
+
+    /// FTS5 全文搜索（DATA-FTS-UI / UI-SIDEBAR-SEARCH）。
+    func search(_ q: String) async {
+        let t = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { searchResults = []; return }
+        searchResults = (try? await TranscriptRepository(dbPool: dbPool).searchTranscripts(query: t)) ?? []
     }
 
     /// 删除会议（ON DELETE CASCADE 自动清 transcripts/summary）；删当前选中则回首页。
