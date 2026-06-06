@@ -39,6 +39,8 @@ struct MeetingDetailView: View {
     // 说话人重命名
     @State private var renameTarget: String?
     @State private var renameDraft = ""
+    // Re-transcribe：分词器(VAD)选择
+    @State private var reVad = ConfigStore.snapshot.transcription.vadMode
 
     var body: some View {
         Group {
@@ -55,9 +57,19 @@ struct MeetingDetailView: View {
             }
             ToolbarItem {
                 Menu {
-                    Button("Chinese") { Task { await model.retranscribe(meetingID: meetingID, language: "zh") } }
-                    Button("English") { Task { await model.retranscribe(meetingID: meetingID, language: "en") } }
-                    Button("Auto-detect") { Task { await model.retranscribe(meetingID: meetingID, language: "auto") } }
+                    Menu("Model") {
+                        Button { setReModel("localWhisper") } label: { Label("Whisper", systemImage: model.transcriptProvider == "localWhisper" ? "checkmark" : "") }
+                        Button { setReModel("qwen3-asr") } label: { Label("Qwen3-ASR (best Chinese)", systemImage: model.transcriptProvider == "qwen3-asr" ? "checkmark" : "") }
+                        Button { setReModel("parakeet") } label: { Label("Parakeet (EN/EU)", systemImage: model.transcriptProvider == "parakeet" ? "checkmark" : "") }
+                    }
+                    Menu("Segmenter") {
+                        Button { setReVad("rms") } label: { Label("Energy (RMS · fast)", systemImage: reVad == "rms" ? "checkmark" : "") }
+                        Button { setReVad("silero") } label: { Label("Silero (filters music)", systemImage: reVad == "silero" ? "checkmark" : "") }
+                    }
+                    Divider()
+                    Button("Re-transcribe · Auto-detect") { Task { await model.retranscribe(meetingID: meetingID, language: "auto") } }
+                    Button("Re-transcribe · Chinese") { Task { await model.retranscribe(meetingID: meetingID, language: "zh") } }
+                    Button("Re-transcribe · English") { Task { await model.retranscribe(meetingID: meetingID, language: "en") } }
                 } label: {
                     if model.retranscribing { ProgressView().controlSize(.small) }
                     else { Label("Re-transcribe", systemImage: "arrow.triangle.2.circlepath") }
@@ -309,6 +321,24 @@ struct MeetingDetailView: View {
             }
         }
         .font(.subheadline)
+    }
+
+    /// Re-transcribe：切换转录模型（落库，resolveEngine 下次读取）。
+    private func setReModel(_ provider: String) {
+        model.setTranscriptProvider(provider)
+        let m: String
+        switch provider {
+        case "qwen3-asr": m = AppConstants.defaultQwenModel
+        case "parakeet": m = AppConstants.defaultParakeetModel
+        default: m = AppConstants.defaultWhisperModel
+        }
+        Task { try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: provider, model: m) }
+    }
+
+    /// Re-transcribe：切换分词器(VAD)（落 config，VAD init 读取）。
+    private func setReVad(_ v: String) {
+        reVad = v
+        ConfigStore.shared.update { $0.transcription.vadMode = v }
     }
 
     private func addParticipant() {
