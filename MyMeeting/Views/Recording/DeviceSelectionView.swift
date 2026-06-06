@@ -1,36 +1,39 @@
 import SwiftUI
 
-/// 录音设备选择（UI-REC-01）：麦克风 + 系统音频输出，刷新按钮。"默认"=nil。
+/// 录音设备选择（UI-REC-01）：麦克风 + 系统音频，竖排两行 + 刷新。"Default"=nil。
 struct DeviceSelectionView: View {
     @Environment(AppModel.self) private var model
     @State private var inputs: [AudioDevice] = []
     @State private var outputs: [AudioDevice] = []
 
     var body: some View {
-        HStack(spacing: 14) {
-            picker("麦克风", systemImage: "mic.fill", devices: inputs,
-                   selection: Binding(get: { model.selectedMic }, set: { model.selectedMic = $0 }))
-            picker("系统音频", systemImage: "speaker.wave.2.fill", devices: outputs,
-                   selection: Binding(get: { model.selectedSystem }, set: { model.selectedSystem = $0 }))
-            Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("刷新设备列表")
+        VStack(spacing: 8) {
+            deviceRow("Microphone", systemImage: "mic.fill", devices: inputs, showRefresh: true,
+                      selection: Binding(get: { model.selectedMic }, set: { model.selectedMic = $0 }))
+            deviceRow("System Audio", systemImage: "speaker.wave.2.fill", devices: outputs, showRefresh: false,
+                      selection: Binding(get: { model.selectedSystem }, set: { model.selectedSystem = $0 }))
         }
         .task { refresh() }
     }
 
     @ViewBuilder
-    private func picker(_ title: String, systemImage: String, devices: [AudioDevice],
-                        selection: Binding<AudioDevice?>) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: systemImage).foregroundStyle(.secondary)
+    private func deviceRow(_ title: String, systemImage: String, devices: [AudioDevice],
+                           showRefresh: Bool, selection: Binding<AudioDevice?>) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 18)
             Picker(title, selection: selection) {
-                Text("默认").tag(AudioDevice?.none)
+                Text("Default").tag(AudioDevice?.none)
                 ForEach(devices) { d in
                     Text(d.name + (isBluetooth(d.name) ? " ᯤ" : "")).tag(AudioDevice?.some(d))
                 }
             }
             .labelsHidden()
-            .frame(minWidth: 160)
+            if showRefresh {
+                Button { refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Refresh devices")
+            } else {
+                Color.clear.frame(width: 16, height: 1)   // 对齐占位
+            }
         }
     }
 
