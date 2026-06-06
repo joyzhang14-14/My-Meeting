@@ -6,7 +6,7 @@ struct ShutdownProgress: Sendable { var stage: String; var message: String; var 
 /// 高层录音编排：聚合状态/捕获/管线/保存器/监控，提供 start/stop/pause/resume。
 actor RecordingManager {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "recording.manager")
-    private static let pipelineSampleRate = 48_000   // 双路：录音 48k 全量（转录路径 VAD 内部降 16k）
+    private static let pipelineSampleRate = 16_000   // 全链路 16k（实时转录已验证；48k 双路待用真重采样器重做）
 
     private let state = RecordingState()
     private let captureService = AudioCaptureService()

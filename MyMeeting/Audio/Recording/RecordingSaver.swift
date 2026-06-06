@@ -64,7 +64,7 @@ struct MeetingMetadata: Codable, Sendable {
 /// 会话落盘协调：metadata.json + transcripts.json + 委派 IncrementalSaver。
 actor RecordingSaver {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "audio.saver")
-    private static let pipelineSampleRate = 48_000   // 双路：录音 48k 全量（转录路径 VAD 内部降 16k）
+    private static let pipelineSampleRate = 16_000   // 全链路 16k（实时转录已验证；48k 双路待用真重采样器重做）
 
     private var incrementalSaver: IncrementalSaver?
     private var meetingFolder: URL?

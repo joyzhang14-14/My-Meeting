@@ -23,9 +23,8 @@ actor VoiceActivityDetector {
     private let postSpeechPadSamples = 16_000 * 400 / 1000  // 400ms
     private let minSpeechSamples = 16_000 * 250 / 1000      // 250ms
 
-    // Silero（可选；nil 时走 RMS 兜底）
+    // Silero（仅 sileroSegments 批处理用；实时 process 走 RMS）
     private let vad: VadManager?
-    private var streamState: VadStreamState?
 
     private var buffer: [Float] = []
     private var inSpeech = false
@@ -37,16 +36,11 @@ actor VoiceActivityDetector {
     init(sampleRate: Int, redemptionTimeMs: Int) async throws {
         inputSampleRate = sampleRate
         redemptionFrames = Int(ceil(Double(redemptionTimeMs) / 32.0))
-        let manager = try? await VadManager(config: VadConfig(defaultThreshold: 0.5))
-        vad = manager
-        if let manager {
-            streamState = await manager.makeStreamState()
-            enterThreshold = 0.50
-            exitThreshold = 0.35
-        } else {
-            enterThreshold = 0.02
-            exitThreshold = 0.01
-        }
+        // Silero 仅用于批处理整段分割（sileroSegments，导入/重转录）。
+        // 实时 process() 走 RMS 能量切段（流式 Silero 概率在实时链路不稳，会漏段）。
+        vad = try? await VadManager(config: VadConfig(defaultThreshold: 0.5))
+        enterThreshold = 0.02
+        exitThreshold = 0.01
     }
 
     nonisolated var sileroAvailableHint: Bool { true }
@@ -74,7 +68,7 @@ actor VoiceActivityDetector {
         while buffer.count >= vadChunkSize {
             let chunk = Array(buffer.prefix(vadChunkSize))
             buffer.removeFirst(vadChunkSize)
-            step(chunk: chunk, p: await probability(chunk), into: &segments)
+            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         return segments
@@ -86,21 +80,11 @@ actor VoiceActivityDetector {
             var chunk = buffer
             if chunk.count < vadChunkSize { chunk += [Float](repeating: 0, count: vadChunkSize - chunk.count) }
             buffer.removeAll()
-            step(chunk: chunk, p: await probability(chunk), into: &segments)
+            step(chunk: chunk, p: DSP.rms(chunk), into: &segments)
             processedSamples += vadChunkSize
         }
         if inSpeech { endSpeech(into: &segments, confidence: 0.8) }
         return segments
-    }
-
-    /// 单块语音概率：Silero 优先，失败回退 RMS。
-    private func probability(_ chunk: [Float]) async -> Float {
-        guard let vad, let state = streamState else { return DSP.rms(chunk) }
-        if let r = try? await vad.processStreamingChunk(chunk, state: state) {
-            streamState = r.state
-            return r.probability
-        }
-        return DSP.rms(chunk)
     }
 
     private func step(chunk: [Float], p: Float, into segments: inout [SpeechSegment]) {

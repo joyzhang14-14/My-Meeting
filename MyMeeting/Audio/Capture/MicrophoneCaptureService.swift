@@ -27,7 +27,7 @@ final class MicTapProcessor: @unchecked Sendable {
 
     func process(_ buffer: AVAudioPCMBuffer) {
         guard running, !paused, let converter else { return }
-        let outCap = AVAudioFrameCount(Double(buffer.frameLength) * 48_000 / buffer.format.sampleRate) + 256
+        let outCap = AVAudioFrameCount(Double(buffer.frameLength) * 16_000 / buffer.format.sampleRate) + 256
         guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: outCap) else { return }
         var error: NSError?
         let state = ConverterInputState()
@@ -41,7 +41,7 @@ final class MicTapProcessor: @unchecked Sendable {
         let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(output.frameLength)))
         counter += 1
         let ts = ProcessInfo.processInfo.systemUptime - startUptime
-        continuation.yield(AudioChunk(samples: samples, sampleRate: 48_000, timestamp: ts,
+        continuation.yield(AudioChunk(samples: samples, sampleRate: 16_000, timestamp: ts,
                                       chunkID: counter, deviceType: .microphone))
     }
 }
@@ -106,7 +106,7 @@ actor MicrophoneCaptureService {
             self.engine = nil
             throw AudioError.streamFailed("invalid input format (sampleRate=0)")
         }
-        let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000,
+        let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
                                    channels: 1, interleaved: false)!
         let proc = MicTapProcessor(inputFormat: inputFormat, target: target,
                                    continuation: continuation,
