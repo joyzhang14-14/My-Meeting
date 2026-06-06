@@ -78,6 +78,8 @@ struct SidebarView: View {
                 Text(m.title).lineLimit(1).foregroundStyle(.primary)
                 Text(prettyDate(m.createdAt)).font(.caption).foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)   // 占满整行
+            .contentShape(Rectangle())                          // 整行(含空白)可点
         }
         .buttonStyle(.plain)
         .listRowBackground(model.selectedMeetingID == m.id ? Color.accentColor.opacity(0.15) : Color.clear)
