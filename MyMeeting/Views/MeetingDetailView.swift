@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// 会议详情：转写 + AI 摘要（结构化块渲染）。
 struct MeetingDetailView: View {
@@ -10,6 +11,7 @@ struct MeetingDetailView: View {
     @State private var generating = false
     @State private var pollTask: Task<Void, Never>?
     @State private var showDeleteConfirm = false
+    @State private var folderPath: String?
 
     var body: some View {
         Group {
@@ -30,6 +32,15 @@ struct MeetingDetailView: View {
                     else { Label("Generate Summary", systemImage: "sparkles") }
                 }
                 .disabled(generating || (details?.transcripts.isEmpty ?? true))
+            }
+            ToolbarItem {
+                Button {
+                    if let p = folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
+                } label: {
+                    Label("Open Folder", systemImage: "folder")
+                }
+                .disabled(folderPath == nil)
+                .help(folderPath == nil ? "无录音文件夹（导入会议）" : "打开录音文件夹")
             }
             ToolbarItem {
                 Button(role: .destructive) { showDeleteConfirm = true } label: {
@@ -86,6 +97,7 @@ struct MeetingDetailView: View {
 
     private func load() async {
         details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
+        folderPath = (try? await MeetingRepository(dbPool: model.dbPool).getMeetingMetadata(id: meetingID))??.folderPath
         await loadSummary()
     }
 
