@@ -45,6 +45,7 @@ final class AppModel {
     var importProgress: Double?
     var modelDownloadProgress: Double?
     var transcriptionModelReady = false
+    var startingRecording = false       // 启动录音中（模型加载可能耗时）；防重复点击 + UI 反馈
 
     var dbPool: DatabasePool { database.dbPool }
     private let log = Logger(subsystem: AppConstants.bundleID, category: "app")
@@ -262,6 +263,10 @@ final class AppModel {
     // MARK: - 录音
 
     func startRecording(meetingName: String?) async {
+        // 防重复 start：已在录音/正在启动（模型加载可能耗时十几秒）时忽略，避免 notIdle 报错。
+        guard !startingRecording, recordingState.phase == .idle else { return }
+        startingRecording = true
+        defer { startingRecording = false }
         errorMessage = nil
         guard await PermissionService.requestMicrophone() else {
             errorMessage = "Microphone permission required. Please allow My Meeting in System Settings → Privacy & Security → Microphone."

@@ -76,11 +76,17 @@ struct RecordingHomeView: View {
                     let name = meetingName.isEmpty ? nil : meetingName
                     Task { await model.startRecording(meetingName: name) }
                 } label: {
-                    Label("Start Recording", systemImage: "record.circle.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                    Group {
+                        if model.startingRecording {
+                            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Preparing model…") }
+                        } else {
+                            Label("Start Recording", systemImage: "record.circle.fill").font(.body.weight(.semibold))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                .disabled(model.startingRecording)
 
                 if BetaFeatures.importAndRetranscribe {
                     Button {
