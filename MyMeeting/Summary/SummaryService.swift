@@ -68,9 +68,7 @@ actor SummaryService {
                                                            chunkSize: chunkSize, overlap: overlap,
                                                            customPrompt: customPrompt, templateId: templateId)
             let final = aggregate(allJSON)
-            if !final.MeetingName.isEmpty {
-                _ = try? await MeetingRepository(dbPool: dbPool).updateMeetingName(id: meetingID, newTitle: final.MeetingName)
-            }
+            // 不再用 AI 的 MeetingName 覆盖会议标题（保留用户自己的标题）
             if !allJSON.isEmpty {
                 try await summaryRepo.updateProcessCompleted(meetingID: meetingID, result: final,
                                                             chunkCount: numChunks, processingTime: Date().timeIntervalSince(start))
