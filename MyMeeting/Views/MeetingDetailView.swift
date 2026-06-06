@@ -60,25 +60,6 @@ struct MeetingDetailView: View {
                 .help(folderPath == nil ? "Imported meeting has no audio file; can't re-transcribe" : "Re-transcribe with the current engine")
             }
             ToolbarItem {
-                Button {
-                    Task { await model.identifySpeakers(meetingID: meetingID); await load() }
-                } label: {
-                    if model.identifyingSpeakers { ProgressView().controlSize(.small) }
-                    else { Label("Identify Speakers", systemImage: "person.2.wave.2") }
-                }
-                .disabled(folderPath == nil || model.identifyingSpeakers)
-                .help(folderPath == nil ? "No audio file to analyze" : "Detect who spoke and label each line")
-            }
-            ToolbarItem {
-                if let labels = distinctSpeakerLabels, !labels.isEmpty {
-                    Menu {
-                        ForEach(labels, id: \.self) { label in
-                            Button("Rename \(label)…") { renameTarget = label; renameDraft = label }
-                        }
-                    } label: { Label("Speakers", systemImage: "person.crop.circle") }
-                }
-            }
-            ToolbarItem {
                 Button(role: .destructive) { showDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
             }
         }
@@ -179,6 +160,25 @@ struct MeetingDetailView: View {
             HStack {
                 Text("\(d.transcripts.count) segments").font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                let hasLabels = d.transcripts.contains { $0.speakerLabel != nil }
+                if let labels = distinctSpeakerLabels, !labels.isEmpty {
+                    Menu {
+                        ForEach(labels, id: \.self) { label in
+                            Button("Rename \(label)…") { renameTarget = label; renameDraft = label }
+                        }
+                    } label: { Label("Rename Speaker", systemImage: "person.crop.circle") }
+                        .controlSize(.small)
+                }
+                Button {
+                    Task { await model.identifySpeakers(meetingID: meetingID); await load() }
+                } label: {
+                    if model.identifyingSpeakers { Label("Identifying…", systemImage: "person.2.wave.2") }
+                    else { Label(hasLabels ? "Re-identify Speakers" : "Identify Speakers", systemImage: "person.2.wave.2") }
+                }
+                .controlSize(.small)
+                .buttonStyle(.borderedProminent)
+                .disabled(folderPath == nil || model.identifyingSpeakers)
+                .help(folderPath == nil ? "No audio file to analyze" : "Detect who spoke (first run downloads a model, needs internet)")
                 Button { copyTranscript(d) } label: { Label("Copy Transcript", systemImage: "doc.on.doc") }
                     .controlSize(.small)
             }
