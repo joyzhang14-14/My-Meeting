@@ -17,7 +17,6 @@ actor RecordingManager {
     private weak var stateModel: RecordingStateModel?
 
     private var transcriptionTask: Task<Void, Never>?
-    private var elapsedTask: Task<Void, Never>?
     private var seqCounter: UInt64 = 0
     private var activeEngine: (any TranscriptionEngine)?
     private var activeLanguage: String?
@@ -125,7 +124,6 @@ actor RecordingManager {
 
         await stopStreamsAndForceFlush()
         transcriptionTask?.cancel(); transcriptionTask = nil
-        elapsedTask?.cancel(); elapsedTask = nil
 
         if let se = streamingEngine { await se.finish() }
         streamConsumeTask?.cancel(); streamConsumeTask = nil
@@ -159,7 +157,6 @@ actor RecordingManager {
 
     func cleanupWithoutSave() async {
         transcriptionTask?.cancel(); transcriptionTask = nil
-        elapsedTask?.cancel(); elapsedTask = nil
         if let monitor = deviceMonitor { await monitor.stopMonitoring() }
         deviceMonitor = nil
         await captureService.stopStreams()
