@@ -23,6 +23,12 @@ packages:
   FluidAudio:
     url: https://github.com/FluidInference/FluidAudio
     from: 0.15.0
+  mlx-swift:
+    url: https://github.com/ml-explore/mlx-swift.git
+    from: 0.21.3
+  qwen3-asr-swift:
+    url: https://github.com/ivan-digital/qwen3-asr-swift.git
+    exactVersion: 0.0.19
 
 targets:
   MyMeeting:
@@ -44,6 +50,14 @@ targets:
         product: WhisperKit
       - package: FluidAudio
         product: FluidAudio
+      - package: mlx-swift
+        product: MLX
+      - package: mlx-swift
+        product: MLXNN
+      - package: mlx-swift
+        product: MLXFast
+      - package: qwen3-asr-swift
+        product: Qwen3ASR
       - sdk: libsqlite3.tbd
     configFiles:
       Debug: Support/Signing.xcconfig

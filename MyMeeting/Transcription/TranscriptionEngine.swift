@@ -5,6 +5,15 @@ enum TranscriptionTask: Sendable {
     case translate    // 翻译成英文
 }
 
+/// 语言偏好三态映射（§9.6.2）：auto→检测+原语转写；auto-translate→检测+译英；具体码→该语言+转写。
+func resolveTranscriptionLanguage(_ pref: String) -> (language: String?, task: TranscriptionTask) {
+    switch pref {
+    case "auto", "": return (nil, .transcribe)
+    case "auto-translate": return (nil, .translate)
+    default: return (pref, .transcribe)
+    }
+}
+
 enum TranscriptionError: Error, Sendable {
     case modelNotLoaded
     case audioTooShort(samples: Int, minimum: Int)

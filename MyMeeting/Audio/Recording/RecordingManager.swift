@@ -20,6 +20,8 @@ actor RecordingManager {
     private var elapsedTask: Task<Void, Never>?
     private var seqCounter: UInt64 = 0
     private var activeEngine: (any TranscriptionEngine)?
+    private var activeLanguage: String?
+    private var activeTask: TranscriptionTask = .transcribe
 
     init(stateModel: RecordingStateModel, transcription: TranscriptionService) {
         self.stateModel = stateModel
@@ -28,8 +30,11 @@ actor RecordingManager {
 
     // MARK: - start
 
-    func start(mic: AudioDevice?, system: AudioDevice?, meetingName: String?) async throws {
+    func start(mic: AudioDevice?, system: AudioDevice?, meetingName: String?,
+               language: String? = nil, task: TranscriptionTask = .transcribe) async throws {
         guard await !state.isRecording else { throw AudioError.configurationError }
+        activeLanguage = language
+        activeTask = task
         activeEngine = try await transcription.resolveEngine()
 
         let prefs = RecordingPreferences.load()
@@ -194,8 +199,7 @@ actor RecordingManager {
 
     private func handleTranscription(_ chunk: AudioChunk) async {
         guard let engine = activeEngine else { return }
-        // auto-translate 默认：translate + nil language
-        let segs = (try? await engine.transcribe(chunk.samples, language: nil, task: .translate)) ?? []
+        let segs = (try? await engine.transcribe(chunk.samples, language: activeLanguage, task: activeTask)) ?? []
         for seg in segs {
             seqCounter += 1
             let seq = seqCounter

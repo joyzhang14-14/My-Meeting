@@ -16,7 +16,7 @@ final class AppModel {
     let notifications = NotificationService()
     let analytics = AnalyticsService()
     let importService = AudioImportService()
-    var languagePreference: String = "auto-translate"
+    var languagePreference: String = UserDefaults.standard.string(forKey: "primaryLanguage") ?? "auto"
 
     // 导航（in-window）
     enum Route: Equatable { case home, meeting(String), settings }
@@ -71,7 +71,8 @@ final class AppModel {
     /// 调试自测（env MEETILY_SELFTEST_IMPORT 驱动）：确保模型→导入→记日志。
     private func runSelfTest(file: String) async {
         let provider = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_PROVIDER"] ?? "parakeet"
-        log.info("SELFTEST start provider=\(provider, privacy: .public) file=\(file, privacy: .public)")
+        if let lang = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_LANGUAGE"] { setLanguage(lang) }
+        log.info("SELFTEST start provider=\(provider, privacy: .public) lang=\(self.languagePreference, privacy: .public) file=\(file, privacy: .public)")
         try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(
             provider: provider,
             model: provider == "localWhisper" ? AppConstants.defaultWhisperModel : AppConstants.defaultParakeetModel)
@@ -95,6 +96,11 @@ final class AppModel {
     func openSettings() { showSettings = true; selectedMeetingID = nil }
     func openMeeting(_ id: String) { selectedMeetingID = id; showSettings = false }
 
+    func setLanguage(_ lang: String) {
+        languagePreference = lang
+        UserDefaults.standard.set(lang, forKey: "primaryLanguage")
+    }
+
     // MARK: - 录音
 
     func startRecording(meetingName: String?) async {
@@ -108,8 +114,9 @@ final class AppModel {
             errorMessage = "尚未下载转录模型。请到 设置 → 模型 下载一个模型。"
             return
         }
+        let (lang, task) = resolveTranscriptionLanguage(languagePreference)
         do {
-            try await recordingManager.start(mic: nil, system: nil, meetingName: meetingName)
+            try await recordingManager.start(mic: nil, system: nil, meetingName: meetingName, language: lang, task: task)
             await notifications.showRecordingStarted(meetingName: meetingName)
             analytics.trackRecordingStarted()
         } catch {
@@ -152,11 +159,12 @@ final class AppModel {
         }
         importing = true; importProgress = 0; statusMessage = "解码音频…"
         defer { importing = false; importProgress = nil; statusMessage = nil }
+        let (lang, task) = resolveTranscriptionLanguage(languagePreference)
         do {
             let engine = try await transcription.resolveEngine()
             let mid = try await importService.start(
                 sourceURL: url, title: nil, engine: engine, dbPool: dbPool,
-                language: nil, task: .translate,
+                language: lang, task: task,
                 progress: { pct, msg in
                     Task { @MainActor in self.importProgress = Double(pct) / 100; self.statusMessage = msg }
                 })
@@ -175,10 +183,10 @@ final class AppModel {
         defer { modelDownloadProgress = nil }
         let cb: @Sendable (Double) -> Void = { p in Task { @MainActor in self.modelDownloadProgress = p } }
         do {
-            if provider == "localWhisper" {
-                try await transcription.whisper.downloadModel(AppConstants.defaultWhisperModel, progress: cb)
-            } else {
-                try await transcription.parakeet.downloadModel(AppConstants.defaultParakeetModel, progress: cb)
+            switch provider {
+            case "localWhisper": try await transcription.whisper.downloadModel(AppConstants.defaultWhisperModel, progress: cb)
+            case "qwen3-asr": try await transcription.qwen.downloadModel(AppConstants.defaultQwenModel, progress: cb)
+            default: try await transcription.parakeet.downloadModel(AppConstants.defaultParakeetModel, progress: cb)
             }
             await refreshModelReady()
         } catch {

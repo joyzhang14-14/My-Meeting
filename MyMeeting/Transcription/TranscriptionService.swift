@@ -12,6 +12,7 @@ final class TranscriptionService {
     private let dbPool: DatabasePool?
     let whisper = WhisperEngine()
     let parakeet = ParakeetEngine()
+    let qwen = QwenEngine()
 
     var loadingModel: String?
     var loadError: String?
@@ -33,6 +34,8 @@ final class TranscriptionService {
             try await ensureWhisperReady()
         case "parakeet":
             try await ensureParakeetReady()
+        case "qwen3-asr":
+            try await ensureQwenReady()
         case "elevenlabs", "assemblyai", "deepgram":
             return   // 云端流式，§12 处理
         default:
@@ -56,6 +59,7 @@ final class TranscriptionService {
         switch await currentProvider() {
         case "parakeet": return await parakeet.hasAvailableModels()
         case "localWhisper": return await whisper.hasAvailableModels()
+        case "qwen3-asr": return await qwen.hasAvailableModels()
         default: return true   // 云端流式无需本地模型
         }
     }
@@ -102,5 +106,14 @@ final class TranscriptionService {
         }
         _ = try await parakeet.validateModelReady()
         engine = parakeet
+    }
+
+    /// 仅当本地已有 Qwen 模型才加载（手动下载语义）。
+    private func ensureQwenReady() async throws {
+        guard await qwen.hasAvailableModels() else {
+            throw TranscriptionError.engineFailed("No Qwen model available. Please download a model first.")
+        }
+        _ = try await qwen.validateModelReady()
+        engine = qwen
     }
 }

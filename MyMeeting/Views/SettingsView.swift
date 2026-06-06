@@ -90,31 +90,64 @@ struct SummarySettingsTab: View {
 struct TranscriptionSettingsTab: View {
     @Environment(AppModel.self) private var model
     @State private var provider = "parakeet"
+    @State private var language = "auto"
+
+    private let languages: [(code: String, label: String)] = [
+        ("auto", "Auto-detect (transcribe original)"),
+        ("zh", "中文"),
+        ("en", "English"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("es", "Español"),
+        ("fr", "Français"),
+        ("de", "Deutsch"),
+        ("auto-translate", "Auto-detect → translate to English"),
+    ]
 
     var body: some View {
         Form {
             SwiftUI.Section("Transcription Engine") {
                 Picker("Provider", selection: $provider) {
-                    Text("Parakeet (FluidAudio, fast)").tag("parakeet")
+                    Text("Parakeet (FluidAudio, fast, multilingual)").tag("parakeet")
+                    Text("Qwen3-ASR (MLX, best for Chinese)").tag("qwen3-asr")
                     Text("Whisper (WhisperKit)").tag("localWhisper")
                 }
-                Text(provider == "parakeet"
-                     ? "Local CoreML/ANE, 120-190× realtime, multilingual."
-                     : "Local CoreML/ANE, high accuracy, supports translation.")
+                Text(engineHint).font(.caption).foregroundStyle(.secondary)
+            }
+            SwiftUI.Section("Language") {
+                Picker("Spoken language", selection: $language) {
+                    ForEach(languages, id: \.code) { Text($0.label).tag($0.code) }
+                }
+                Text("Choose the meeting's language for best accuracy. \"Auto-detect\" keeps the original language.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .task { await load() }
-        .onChange(of: provider) { _, new in save(provider: new) }
+        .onChange(of: provider) { _, new in saveProvider(new) }
+        .onChange(of: language) { _, new in model.setLanguage(new) }
+    }
+
+    private var engineHint: String {
+        switch provider {
+        case "qwen3-asr": return "Local MLX/ANE. Strong Chinese / mixed Chinese-English. Needs model download (~2.3 GB)."
+        case "localWhisper": return "Local CoreML/ANE, high accuracy, supports translation."
+        default: return "Local CoreML/ANE, 120-190× realtime, multilingual."
+        }
     }
 
     private func load() async {
         if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getTranscriptConfig() { provider = cfg.provider }
+        language = model.languagePreference
     }
 
-    private func save(provider: String) {
-        let m = provider == "parakeet" ? AppConstants.defaultParakeetModel : AppConstants.defaultWhisperModel
+    private func saveProvider(_ provider: String) {
+        let m: String
+        switch provider {
+        case "localWhisper": m = AppConstants.defaultWhisperModel
+        case "qwen3-asr": m = AppConstants.defaultQwenModel
+        default: m = AppConstants.defaultParakeetModel
+        }
         Task {
             try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: provider, model: m)
             await model.refreshModelReady()
@@ -128,16 +161,27 @@ struct ModelsSettingsTab: View {
     @State private var parakeetModels: [ParakeetModelInfo] = []
     @State private var dl = ModelDownloadState()
 
+    enum Kind { case whisper, parakeet, qwen }
+    @State private var qwenReady: [String: Bool] = [:]
+
     var body: some View {
         Form {
-            SwiftUI.Section("Parakeet Models (recommended)") {
+            SwiftUI.Section("Qwen3-ASR Models (best for Chinese)") {
+                ForEach(Array(QwenEngine.catalog.enumerated()), id: \.offset) { _, m in
+                    row(name: m.id, label: m.label, desc: "MLX · 中文/中英混", sizeMB: m.sizeMB,
+                        available: qwenReady[m.id] ?? false, kind: .qwen)
+                }
+            }
+            SwiftUI.Section("Parakeet Models") {
                 ForEach(parakeetModels) { m in
-                    row(name: m.name, desc: m.description, sizeMB: m.sizeMB, available: m.status == .available, isWhisper: false)
+                    row(name: m.name, label: m.name, desc: m.description, sizeMB: m.sizeMB,
+                        available: m.status == .available, kind: .parakeet)
                 }
             }
             SwiftUI.Section("Whisper Models") {
                 ForEach(whisperModels) { m in
-                    row(name: m.name, desc: m.description, sizeMB: m.sizeMB, available: m.status == .available, isWhisper: true)
+                    row(name: m.name, label: m.name, desc: m.description, sizeMB: m.sizeMB,
+                        available: m.status == .available, kind: .whisper)
                 }
             }
         }
@@ -146,10 +190,10 @@ struct ModelsSettingsTab: View {
     }
 
     @ViewBuilder
-    private func row(name: String, desc: String, sizeMB: UInt32, available: Bool, isWhisper: Bool) -> some View {
+    private func row(name: String, label: String, desc: String, sizeMB: UInt32, available: Bool, kind: Kind) -> some View {
         HStack {
             VStack(alignment: .leading) {
-                Text(name)
+                Text(label)
                 Text("\(desc) · \(sizeMB) MB").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -157,9 +201,9 @@ struct ModelsSettingsTab: View {
                 ProgressView(value: p).frame(width: 90)
             } else if available {
                 Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
-                Button("Delete", role: .destructive) { delete(name, isWhisper: isWhisper) }
+                if kind != .qwen { Button("Delete", role: .destructive) { delete(name, kind: kind) } }
             } else {
-                Button("Download") { download(name, isWhisper: isWhisper) }.buttonStyle(.borderedProminent).controlSize(.small)
+                Button("Download") { download(name, kind: kind) }.buttonStyle(.borderedProminent).controlSize(.small)
             }
         }
     }
@@ -167,25 +211,34 @@ struct ModelsSettingsTab: View {
     private func refresh() async {
         whisperModels = (try? await model.transcription.whisper.discoverModels()) ?? []
         parakeetModels = await model.transcription.parakeet.discoverModels()
+        var q: [String: Bool] = [:]
+        for m in QwenEngine.catalog { q[m.id] = QwenEngine.isOnDisk(modelId: m.id) }
+        qwenReady = q
     }
 
-    private func download(_ name: String, isWhisper: Bool) {
+    private func download(_ name: String, kind: Kind) {
         dl.progress[name] = 0
         let state = dl
         let cb: @Sendable (Double) -> Void = { p in Task { @MainActor in state.progress[name] = p } }
         Task {
-            if isWhisper { try? await model.transcription.whisper.downloadModel(name, progress: cb) }
-            else { try? await model.transcription.parakeet.downloadModel(name, progress: cb) }
+            switch kind {
+            case .whisper: try? await model.transcription.whisper.downloadModel(name, progress: cb)
+            case .parakeet: try? await model.transcription.parakeet.downloadModel(name, progress: cb)
+            case .qwen: try? await model.transcription.qwen.downloadModel(name, progress: cb)
+            }
             dl.progress[name] = nil
             await refresh()
             await model.refreshModelReady()
         }
     }
 
-    private func delete(_ name: String, isWhisper: Bool) {
+    private func delete(_ name: String, kind: Kind) {
         Task {
-            if isWhisper { _ = try? await model.transcription.whisper.deleteModel(name) }
-            else { _ = try? await model.transcription.parakeet.deleteModel(name) }
+            switch kind {
+            case .whisper: _ = try? await model.transcription.whisper.deleteModel(name)
+            case .parakeet: _ = try? await model.transcription.parakeet.deleteModel(name)
+            case .qwen: break
+            }
             await refresh()
             await model.refreshModelReady()
         }
