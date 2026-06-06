@@ -23,6 +23,8 @@ actor RecordingManager {
     private var activeTask: TranscriptionTask = .transcribe
     private var streamingEngine: (any StreamingTranscriptionEngine)?   // §12 云端流式
     private var streamConsumeTask: Task<Void, Never>?
+    private var watchdogTask: Task<Void, Never>?        // 卡死自检
+    private var lastChunkAt: Double = 0                 // 最近一次收到音频块的 uptime
 
     init(stateModel: RecordingStateModel, transcription: TranscriptionService) {
         self.stateModel = stateModel
@@ -105,6 +107,7 @@ actor RecordingManager {
 
         // 转录消费任务
         startTranscriptionConsume(transcriptionStream)
+        startWatchdog()   // 卡死自检
 
         await MainActor.run {
             model?.recordStartUptime = ProcessInfo.processInfo.systemUptime
@@ -146,7 +149,32 @@ actor RecordingManager {
         return (folder, name)
     }
 
+    /// 卡死自检：录音中若 >15s 没收到音频块，记录并提示（采集可能被系统/权限掐断）。
+    private func startWatchdog() {
+        watchdogTask?.cancel()
+        lastChunkAt = ProcessInfo.processInfo.systemUptime
+        watchdogTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self else { break }
+                await self.checkStall()
+            }
+        }
+    }
+
+    private func checkStall() async {
+        guard await state.isRecording, !(await state.isPaused) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard lastChunkAt > 0, now - lastChunkAt > 15 else { return }
+        let idle = Int(now - lastChunkAt)
+        log.warning("audio stalled: no chunks for \(idle)s")
+        let m = stateModel
+        await MainActor.run { m?.lastErrorMessage = "Audio stalled — check microphone/permissions." }
+        lastChunkAt = now   // 防止反复刷
+    }
+
     private func stopStreamsAndForceFlush() async {
+        watchdogTask?.cancel(); watchdogTask = nil
         if let monitor = deviceMonitor { await monitor.stopMonitoring() }
         deviceMonitor = nil
         await state.stopRecording()
@@ -156,6 +184,7 @@ actor RecordingManager {
     }
 
     func cleanupWithoutSave() async {
+        watchdogTask?.cancel(); watchdogTask = nil
         transcriptionTask?.cancel(); transcriptionTask = nil
         if let monitor = deviceMonitor { await monitor.stopMonitoring() }
         deviceMonitor = nil
@@ -289,6 +318,7 @@ actor RecordingManager {
     }
 
     private func handleTranscription(_ chunk: AudioChunk) async {
+        lastChunkAt = ProcessInfo.processInfo.systemUptime   // 看门狗心跳
         // 云端流式：推 PCM16，结果经 segments 流回（startStreamConsume）
         if let se = streamingEngine {
             await se.push(pcm16: pcm16Data(from: chunk.samples))
