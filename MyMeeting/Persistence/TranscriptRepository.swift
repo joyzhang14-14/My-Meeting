@@ -64,21 +64,33 @@ struct TranscriptRepository: Sendable {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         return try await dbPool.read { db in
-            guard let pattern = FTS5Pattern(matchingAllTokensIn: trimmed) else { return [] }
+            // 短查询（<3 字符）trigram 无法匹配 → LIKE 兜底
+            if trimmed.count < 3 {
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT m.id AS mid, m.title AS title, t.transcript AS transcript, t.timestamp AS ts
+                    FROM transcripts t JOIN meetings m ON m.id = t.meeting_id
+                    WHERE t.transcript LIKE :like ORDER BY t.timestamp DESC LIMIT 100
+                    """, arguments: ["like": "%\(trimmed)%"])
+                return rows.map { row in
+                    TranscriptSearchResult(id: row["mid"], title: row["title"],
+                        matchContext: makeMatchContext(row["transcript"], query: trimmed), timestamp: row["ts"])
+                }
+            }
+            guard let pattern = FTS5Pattern(matchingPhrase: trimmed) else { return [] }
             let rows = try Row.fetchAll(db, sql: """
-                SELECT m.id AS mid, m.title AS title, t.transcript AS transcript, t.timestamp AS ts
+                SELECT m.id AS mid, m.title AS title,
+                       snippet(transcript_ft, 0, '【', '】', '…', 24) AS snip, t.timestamp AS ts
                 FROM transcript_ft
                 JOIN transcripts t ON t.rowid = transcript_ft.rowid
                 JOIN meetings m    ON m.id = t.meeting_id
                 WHERE transcript_ft MATCH :pattern
-                ORDER BY rank
+                ORDER BY rank LIMIT 100
                 """,
                 arguments: ["pattern": pattern])
             return rows.map { row in
-                let full: String = row["transcript"]
-                return TranscriptSearchResult(
+                TranscriptSearchResult(
                     id: row["mid"], title: row["title"],
-                    matchContext: makeMatchContext(full, query: trimmed),
+                    matchContext: (row["snip"] as String?) ?? "",
                     timestamp: row["ts"])
             }
         }

@@ -163,5 +163,19 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
+    // 11) FTS5 改用 trigram tokenizer（中英混排/CJK 子串匹配显著更好）+ 重建索引
+    migrator.registerMigration("20260606000000_fts_trigram") { db in
+        try db.execute(sql: "DROP TABLE IF EXISTS transcript_ft")
+        for s in ["ai", "ad", "au"] {                       // 清旧 synchronize 触发器（两种命名都试）
+            try? db.execute(sql: "DROP TRIGGER IF EXISTS transcript_ft_\(s)")
+            try? db.execute(sql: "DROP TRIGGER IF EXISTS __transcript_ft_\(s)")
+        }
+        try db.create(virtualTable: "transcript_ft", using: FTS5()) { t in
+            t.tokenizer = FTS5TokenizerDescriptor(components: ["trigram"])
+            t.synchronize(withTable: "transcripts")          // 重建触发器 + 回填索引
+            t.column("transcript")
+        }
+    }
+
     return migrator
 }
