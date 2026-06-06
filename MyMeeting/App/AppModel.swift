@@ -48,6 +48,7 @@ final class AppModel {
     var modelDownloadProgress: Double?
     var transcriptionModelReady = false
     var startingRecording = false       // 启动录音中（模型加载可能耗时）；防重复点击 + UI 反馈
+    var stoppingRecording = false       // 停止录音中（flush 较慢）；防连点导致重复保存
 
     var dbPool: DatabasePool { database.dbPool }
     private let log = Logger(subsystem: AppConstants.bundleID, category: "app")
@@ -306,6 +307,10 @@ final class AppModel {
     }
 
     func stopRecording() async {
+        // 防重入：stop 较慢(flush+卸载模型)，连点两次会跑两遍→读到同一份 liveSegments→存出两个会议。
+        guard !stoppingRecording, recordingState.phase != .idle else { return }
+        stoppingRecording = true
+        defer { stoppingRecording = false }
         let rs = recordingState
         let segs = rs.liveSegments
         let name = rs.meetingName ?? "Meeting"

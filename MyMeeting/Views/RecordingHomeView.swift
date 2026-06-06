@@ -253,8 +253,13 @@ struct RecordingHomeView: View {
                 Spacer()
                 Button(rs.phase == .paused ? "Resume" : "Pause") { Task { await model.pauseResume() } }
                     .buttonStyle(.bordered).controlSize(.large)
-                Button("Stop", role: .destructive) { Task { await model.stopRecording() } }
-                    .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                    .disabled(model.stoppingRecording)
+                Button(role: .destructive) { Task { await model.stopRecording() } } label: {
+                    if model.stoppingRecording { HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Stopping…") } }
+                    else { Text("Stop") }
+                }
+                .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                .disabled(model.stoppingRecording)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
