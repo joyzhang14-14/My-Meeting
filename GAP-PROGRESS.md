@@ -15,7 +15,7 @@
 - [x] MOD-01 模型五态(corrupted/Repair/进度%) / SET-02(SummarySettingsTab+custom-openai已覆盖) / PREF-01(并入Notif/About)
 - [ ] REC-02 崩溃恢复(音频checkpoint在引擎层,跨会议UI延后)
 - [x] IMP-02 导入进度浮层
-- [ ] DBIMP-01 旧库导入UI / IMP-01 导入高级选项对话框 / INFRA-01 ConfigModel(直连repo已替代) / INFRA-02 ToastCenter(alert+banner已替代)
+- [x] DBIMP-01 首启自动导入旧库(manual chooser UI延后) ◻ IMP-01高级选项 / INFRA-01(直连repo替代) / INFRA-02(alert/banner替代)
 
 ## Wave 3 · 整块功能
 - [x] T-01 云端流式(§12, 3引擎+路由+录音分支+partial/final, 待真实账号实测) / T-08 partial/final

@@ -17,8 +17,13 @@ enum DatabaseSetup {
         try ensureAppDataDir()
         let mainURL = DatabasePaths.mainDBURL
         let first = isFirstLaunch(mainDBURL: mainURL)
-        let pool = try openWithWALRecovery(mainDBURL: mainURL)
-        if first { try? writeDefaultConfigs(pool: pool) }
+        // DBIMP-01：首启若检测到旧库（默认路径），自动导入（避免丢失旧 Meetily 数据）。
+        var imported = false
+        if first, let legacy = checkDefaultLegacyDatabase() {
+            if (try? FileManager.default.copyItem(at: legacy, to: mainURL)) != nil { imported = true }
+        }
+        let pool = try openWithWALRecovery(mainDBURL: mainURL)   // 打开时跑迁移，旧库升级到当前 schema
+        if first && !imported { try? writeDefaultConfigs(pool: pool) }
         return AppDatabase(dbPool: pool)
     }
 
