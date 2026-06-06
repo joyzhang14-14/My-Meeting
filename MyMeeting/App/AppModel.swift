@@ -26,7 +26,7 @@ final class AppModel {
     var retranscribing = false
     var languagePreference: String = UserDefaults.standard.string(forKey: "primaryLanguage") ?? "auto"
     var transcriptProvider: String = ConfigStore.shared.config.transcription.provider   // 当前转录引擎（语言选项据此过滤）
-    var selectedLanguages: Set<String> = Set(ConfigStore.shared.config.transcription.languages)   // 卡片多选语言（空=Auto Detect）
+    var selectedLanguages: [String] = ConfigStore.shared.config.transcription.languages   // 卡片多选语言(有序,首个=主语言;空=Auto Detect)
 
     // 导航（in-window）
     enum Route: Equatable { case home, meeting(String), settings }
@@ -229,13 +229,13 @@ final class AppModel {
         UserDefaults.standard.set(lang, forKey: "primaryLanguage")
     }
 
-    /// 卡片多选语言（空=Auto Detect 全自动；≥2 个=锁定在这些语言内，引擎逐段在集合中检测，不冒第三种）。
-    /// 落 config.transcription.languages（WhisperEngine 读取约束），并派生单值给引擎参数（1个=强制，否则 auto）。
-    func setLanguages(_ langs: Set<String>) {
+    /// 卡片多选语言（有序，第一个=主语言；空=Auto Detect）。≥2 个=锁定在这些语言内，
+    /// 引擎逐段在集合中检测、主语言粘滞（不冒第三种、减少中文夹英文词被误判成英文）。
+    /// 落 config.transcription.languages（WhisperEngine 读取约束），派生单值给引擎参数（1个=强制，否则 auto）。
+    func setLanguages(_ langs: [String]) {
         selectedLanguages = langs
-        let arr = Array(langs)
-        Task { await ConfigStore.shared.update { $0.transcription.languages = arr } }
-        setLanguage(langs.count == 1 ? langs.first! : "auto")
+        Task { await ConfigStore.shared.update { $0.transcription.languages = langs } }
+        setLanguage(langs.count == 1 ? langs[0] : "auto")
     }
 
     /// 切换转录引擎后同步：更新当前 provider，并把不被新引擎支持的语言回落到 auto。
@@ -422,7 +422,7 @@ final class AppModel {
         let samples = try await trainingRecorder.record(
             seconds: seconds, device: selectedMic,
             onProgress: { p in Task { @MainActor in self.trainingProgress = p * 0.7 } })
-        guard samples.count >= 16_000 else { throw AudioError.configurationError }
+        guard samples.count >= 16_000 * 3 else { throw AudioError.configurationError }   // 至少 3s 有效音频
         trainingProgress = 0.85
         let vec = try await speakerService.extractEmbedding(samples16k: samples)
         let profile = SpeakerProfile(name: name, vector: vec, createdAt: ISO8601DateFormatter().string(from: Date()))

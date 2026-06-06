@@ -47,10 +47,11 @@ struct RecordingHomeView: View {
                 Text("Auto Detect").font(.caption).foregroundStyle(.secondary)
             } else {
                 FlowLayout(spacing: 6) {
-                    ForEach(sel.sorted(), id: \.self) { code in
+                    ForEach(Array(sel.enumerated()), id: \.element) { idx, code in
                         HStack(spacing: 4) {
+                            if idx == 0, sel.count > 1 { Image(systemName: "star.fill").font(.system(size: 8)) }  // 主语言
                             Text(Languages.name(for: code)).font(.caption)
-                            Button { var s = sel; s.remove(code); model.setLanguages(s) } label: { Image(systemName: "xmark.circle.fill") }
+                            Button { model.setLanguages(sel.filter { $0 != code }) } label: { Image(systemName: "xmark.circle.fill") }
                                 .buttonStyle(.plain).font(.caption2)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -68,9 +69,8 @@ struct RecordingHomeView: View {
                     Divider()
                     ForEach(concrete) { lang in
                         Button {
-                            var s = sel
-                            if s.contains(lang.code) { s.remove(lang.code) } else { s.insert(lang.code) }
-                            model.setLanguages(s)
+                            if sel.contains(lang.code) { model.setLanguages(sel.filter { $0 != lang.code }) }
+                            else { model.setLanguages(sel + [lang.code]) }   // 追加保序，首个=主语言
                         } label: {
                             Label(lang.name, systemImage: sel.contains(lang.code) ? "checkmark" : "")
                         }

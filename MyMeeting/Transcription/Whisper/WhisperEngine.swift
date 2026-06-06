@@ -197,7 +197,13 @@ actor WhisperEngine: TranscriptionEngine {
             if allowed.count >= 2, let url = Self.writeTempWAV16k(input) {
                 let probs = (try? await pipe.detectLanguage(audioPath: url.path))?.langProbs ?? [:]
                 try? FileManager.default.removeItem(at: url)
-                if !probs.isEmpty { effLang = allowed.max { (probs[$0] ?? 0) < (probs[$1] ?? 0) } }
+                if !probs.isEmpty {
+                    // 主语言粘滞：默认首个(主)语言；仅当某非主语言置信度很高(≥0.85)才切。
+                    // 解决「中文为主+夹英文词」被逐段误判成英文（英文词抬高 en 概率但通常 <0.85）。
+                    let primary = allowed[0]
+                    let best = allowed.max { (probs[$0] ?? 0) < (probs[$1] ?? 0) } ?? primary
+                    effLang = (best != primary && (probs[best] ?? 0) >= 0.85) ? best : primary
+                }
             }
         }
         let opts = DecodingOptions(

@@ -4,12 +4,16 @@ import Foundation
 actor VoiceTrainingRecorder {
     private let mic = MicrophoneCaptureService()
     private var busy = false
+    private var stopRequested = false
 
-    /// 录 `seconds` 秒并返回 16k 样本。onProgress 0~1。麦克风权限被拒会抛错。
+    /// 用户点 Done → 提前结束本次录音（返回已采集的样本）。
+    func requestStop() { stopRequested = true }
+
+    /// 录最多 `seconds` 秒并返回 16k 样本（可被 requestStop 提前结束）。onProgress 0~1。
     func record(seconds: Double, device: AudioDevice? = nil,
                 onProgress: @escaping @Sendable (Double) -> Void) async throws -> [Float] {
         guard !busy else { return [] }
-        busy = true
+        busy = true; stopRequested = false
         defer { busy = false }
         try await mic.start(device: device)
         guard await mic.isRunning else { throw AudioError.configurationError }   // 权限被拒/启动失败
@@ -18,7 +22,7 @@ actor VoiceTrainingRecorder {
         for await chunk in mic.chunks {
             samples.append(contentsOf: chunk.samples)
             onProgress(min(1, Double(samples.count) / Double(target)))
-            if samples.count >= target { break }
+            if stopRequested || samples.count >= target { break }
         }
         await mic.stop()
         return Array(samples.prefix(target))
