@@ -193,6 +193,7 @@ actor WhisperEngine: TranscriptionEngine {
             temperature: 0.0,                       // 确定性起步，靠温度回退兜底
             temperatureFallbackCount: 5,            // 温度回退重试，防卡死/重复
             usePrefillPrompt: true,
+            detectLanguage: language == nil,        // 未强制语言时逐段自动检测 → 多语言会议每段按自身语言识别（否则默认英文、非英文段变空白）
             wordTimestamps: true,
             promptTokens: vocabPromptTokens(),      // 自定义词汇偏置
             suppressBlank: true,                    // 抑制纯空白/标点输出

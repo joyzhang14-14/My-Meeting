@@ -10,6 +10,11 @@ actor SpeakerIdentificationService {
     private var inProgress = false
     var isInProgress: Bool { inProgress }
 
+    /// 提取声纹（训练用，透传 DiarizationService）。
+    func extractEmbedding(samples16k: [Float]) async throws -> [Float] {
+        try await diarizer.extractEmbedding(samples16k: samples16k)
+    }
+
     private func findAudio(folderPath: String?) -> URL? {
         guard let folderPath else { return nil }
         let url = URL(fileURLWithPath: folderPath).appendingPathComponent("audio.caf")

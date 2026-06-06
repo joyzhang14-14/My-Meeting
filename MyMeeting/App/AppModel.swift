@@ -379,6 +379,47 @@ final class AppModel {
         try? await TranscriptRepository(dbPool: dbPool).renameSpeakerLabel(meetingID: meetingID, from: from, to: to)
     }
 
+    // MARK: - 声纹库（训练 / 建档）
+
+    let trainingRecorder = VoiceTrainingRecorder()
+    var trainingProgress: Double?
+
+    func enrolledSpeakers() async -> [SpeakerProfile] {
+        (try? await SpeakerRepository(dbPool: dbPool).all()) ?? []
+    }
+    func deleteSpeakerProfile(id: String) async {
+        try? await SpeakerRepository(dbPool: dbPool).delete(id: id)
+    }
+    func renameSpeakerProfile(id: String, name: String) async {
+        try? await SpeakerRepository(dbPool: dbPool).rename(id: id, name: name)
+    }
+
+    /// 主动训练：录 `seconds` 秒 → 提声纹 → 存。
+    func enrollByRecording(name: String, seconds: Double = 30) async throws {
+        trainingProgress = 0
+        defer { trainingProgress = nil }
+        let samples = try await trainingRecorder.record(
+            seconds: seconds, device: selectedMic,
+            onProgress: { p in Task { @MainActor in self.trainingProgress = p * 0.7 } })
+        guard samples.count >= 16_000 else { throw AudioError.configurationError }
+        trainingProgress = 0.85
+        let vec = try await speakerService.extractEmbedding(samples16k: samples)
+        let profile = SpeakerProfile(name: name, vector: vec, createdAt: ISO8601DateFormatter().string(from: Date()))
+        try await SpeakerRepository(dbPool: dbPool).upsert(profile)
+    }
+
+    /// 导入音频文件建档。
+    func enrollByFile(url: URL, name: String) async throws {
+        trainingProgress = 0.3
+        defer { trainingProgress = nil }
+        let samples = try AudioDecoder.decode16kMono(url: url)
+        guard samples.count >= 16_000 else { throw AudioError.configurationError }
+        trainingProgress = 0.7
+        let vec = try await speakerService.extractEmbedding(samples16k: samples)
+        let profile = SpeakerProfile(name: name, vector: vec, createdAt: ISO8601DateFormatter().string(from: Date()))
+        try await SpeakerRepository(dbPool: dbPool).upsert(profile)
+    }
+
     // MARK: - 模型下载
 
     func downloadTranscriptionModel() async {

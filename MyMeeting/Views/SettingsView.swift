@@ -9,7 +9,7 @@ final class ModelDownloadState {
 /// 设置页：4 个分段 —— Engine（摘要+转写）/ Models / Storage / General。每段用分组卡片包裹。
 struct SettingsPage: View {
     enum Section: String, CaseIterable, Identifiable {
-        case engine = "Engine", models = "Models", storage = "Storage", general = "General"
+        case engine = "Engine", models = "Models", training = "Training", storage = "Storage", general = "General"
         var id: String { rawValue }
     }
     @State private var section: Section = .engine
@@ -27,6 +27,7 @@ struct SettingsPage: View {
             switch section {
             case .engine: EngineSettingsTab()
             case .models: ModelsSettingsTab()
+            case .training: TrainingSettingsTab()
             case .storage: StorageSettingsTab()
             case .general: GeneralSettingsTab()
             }
