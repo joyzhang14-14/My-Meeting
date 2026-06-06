@@ -13,17 +13,16 @@ enum DatabaseSetup {
     }
 
     /// 启动期同步装配：建目录 → 装池（含 WAL 恢复 + 迁移）→ 首启写默认配置。失败抛错（致命）。
+    /// 注意：**不在此自动导入 Meetily 旧库**。Meetily 用 sqlx、本 app 用 GRDB，两套迁移跟踪表
+    /// （_sqlx_migrations vs grdb_migrations）不兼容——直接文件拷贝旧库会让 GRDB 迁移器对已存在的表
+    /// 重新 `CREATE TABLE` 而崩溃（"table meetings already exists"）。「导入旧 Meetily 数据」改为
+    /// 显式可选步骤、且走**数据级搬运**（读出旧库行 → 插入新库），见 importLegacyData / 缺口报告。
     static func bootstrap() throws -> AppDatabase {
         try ensureAppDataDir()
         let mainURL = DatabasePaths.mainDBURL
         let first = isFirstLaunch(mainDBURL: mainURL)
-        // DBIMP-01：首启若检测到旧库（默认路径），自动导入（避免丢失旧 Meetily 数据）。
-        var imported = false
-        if first, let legacy = checkDefaultLegacyDatabase() {
-            if (try? FileManager.default.copyItem(at: legacy, to: mainURL)) != nil { imported = true }
-        }
-        let pool = try openWithWALRecovery(mainDBURL: mainURL)   // 打开时跑迁移，旧库升级到当前 schema
-        if first && !imported { try? writeDefaultConfigs(pool: pool) }
+        let pool = try openWithWALRecovery(mainDBURL: mainURL)   // 干净库：从头跑全部迁移
+        if first { try? writeDefaultConfigs(pool: pool) }
         return AppDatabase(dbPool: pool)
     }
 
