@@ -19,15 +19,14 @@ xcuserdata/
 .build/
 .swiftpm/
 
-# 模型/录音/数据库（大文件，不入库）
+# 录音/数据库（大文件，不入库）。注意：ML 模型与录音都在 ~/.mymeeting/（仓库外），
+# 故此处不再忽略 `models/` 目录——那会误伤源码目录 MyMeeting/Models/（macOS 大小写不敏感）。
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
 *.caf
 *.wav
 *.m4a
-models/
-**/models/
 
 # 公证/分发产物
 *.dmg
