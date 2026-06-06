@@ -55,6 +55,10 @@ final class AppModel {
 
     /// 启动：请求权限（弹窗）、预热、刷新模型就绪状态。
     func bootstrap() async {
+        if let testFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_IMPORT"] {
+            await runSelfTest(file: testFile)   // 自测跳过权限弹窗（导入不需要）
+            return
+        }
         await notifications.initialize()
         await notifications.setConsent(true)
         _ = await notifications.requestAuthorization()
@@ -62,9 +66,6 @@ final class AppModel {
         _ = PermissionService.requestScreenRecording()
         await refreshModelReady()
         try? await transcription.prewarm()
-        if let testFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_IMPORT"] {
-            await runSelfTest(file: testFile)
-        }
     }
 
     /// 调试自测（env MEETILY_SELFTEST_IMPORT 驱动）：确保模型→导入→记日志。
