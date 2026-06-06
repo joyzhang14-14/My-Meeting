@@ -11,17 +11,13 @@ struct CatalogEntry: Sendable {
     let description: String
 }
 
+// variant 必须是 WhisperKit CoreML 仓库（argmaxinc/whisperkit-coreml）的真实目录名，
+// 否则 WhisperKit.download 的 glob 匹配不到 → 下载失败（见引擎审计）。sizeMB 取保守下界，
+// 避免下载后被 computeStatus 误判 corrupted。全部多语种（含中文）。
 let whisperModelCatalog: [CatalogEntry] = [
-    .init(variant: "tiny",                displayName: "tiny",                sizeMB: 74,   accuracy: "Decent", speed: "Very Fast", description: "Fastest processing, good for real-time use"),
-    .init(variant: "base",                displayName: "base",                sizeMB: 142,  accuracy: "Good",   speed: "Fast",      description: "Good balance of speed and accuracy"),
-    .init(variant: "small",               displayName: "small",               sizeMB: 466,  accuracy: "Good",   speed: "Medium",    description: "Better accuracy, moderate speed"),
-    .init(variant: "medium",              displayName: "medium",              sizeMB: 1463, accuracy: "High",   speed: "Slow",      description: "High accuracy for professional use"),
-    .init(variant: "large-v3-turbo",      displayName: "large-v3-turbo",      sizeMB: 1549, accuracy: "High",   speed: "Medium",    description: "Best accuracy with improved speed"),
-    .init(variant: "large-v3",            displayName: "large-v3",            sizeMB: 2951, accuracy: "High",   speed: "Slow",      description: "Most Accurate, latest large model"),
-    .init(variant: "tiny-q5_1",           displayName: "tiny-q5_1",           sizeMB: 31,   accuracy: "Decent", speed: "Very Fast", description: "Quantized tiny model, ~50% faster processing"),
-    .init(variant: "base-q5_1",           displayName: "base-q5_1",           sizeMB: 57,   accuracy: "Good",   speed: "Fast",      description: "Quantized base model, good speed/accuracy balance"),
-    .init(variant: "small-q5_1",          displayName: "small-q5_1",          sizeMB: 181,  accuracy: "Good",   speed: "Fast",      description: "Quantized small model, faster than f16 version"),
-    .init(variant: "medium-q5_0",         displayName: "medium-q5_0",         sizeMB: 514,  accuracy: "High",   speed: "Medium",    description: "Quantized medium model, professional quality"),
-    .init(variant: "large-v3-turbo-q5_0", displayName: "large-v3-turbo-q5_0", sizeMB: 547,  accuracy: "High",   speed: "Medium",    description: "Quantized large model, best balance"),
-    .init(variant: "large-v3-q5_0",       displayName: "large-v3-q5_0",       sizeMB: 1031, accuracy: "High",   speed: "Slow",      description: "Quantized large model, high accuracy"),
+    .init(variant: "openai_whisper-tiny",                 displayName: "Tiny",           sizeMB: 60,  accuracy: "Decent",  speed: "Very Fast", description: "Fastest, multilingual; rough quality"),
+    .init(variant: "openai_whisper-base",                 displayName: "Base",           sizeMB: 120, accuracy: "Good",    speed: "Fast",      description: "Good speed/accuracy balance"),
+    .init(variant: "openai_whisper-small",                displayName: "Small",          sizeMB: 380, accuracy: "Good",    speed: "Medium",    description: "Usable Chinese; reasonable speed"),
+    .init(variant: "openai_whisper-large-v3_turbo_954MB", displayName: "Large v3 Turbo", sizeMB: 800, accuracy: "High",    speed: "Medium",    description: "Strong Chinese, ANE-fast — best for live"),
+    .init(variant: "openai_whisper-large-v3_947MB",       displayName: "Large v3",       sizeMB: 800, accuracy: "Highest", speed: "Slow",      description: "Most accurate Chinese — for import/accuracy"),
 ]

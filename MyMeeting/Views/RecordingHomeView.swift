@@ -127,7 +127,7 @@ struct RecordingHomeView: View {
                         .symbolEffect(.variableColor.iterative, isActive: rs.phase == .recording)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(formatTimestamp(rs.elapsed)).font(.title2.monospacedDigit().weight(.semibold))
+                    ElapsedClock(rs: rs)
                     Text(rs.meetingName ?? "Recording…").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -184,6 +184,24 @@ struct RecordingHomeView: View {
                 }
             }
         }
+    }
+}
+
+/// 独立时钟：TimelineView 自驱（不依赖会被推理饿死的 Task；只重算自身，不带动整页 body）。
+/// CoreML/ANE 引擎下 GPU 空闲 → 流畅跳秒；MLX(Qwen) 推理占满 GPU 时仍会与合成争用（系统级限制）。
+private struct ElapsedClock: View {
+    let rs: RecordingStateModel
+    var body: some View {
+        if rs.phase == .recording {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                clock(ProcessInfo.processInfo.systemUptime - rs.recordStartUptime - rs.pausedAccum)
+            }
+        } else {
+            clock(rs.pauseStartUptime - rs.recordStartUptime - rs.pausedAccum)  // 暂停定格
+        }
+    }
+    private func clock(_ t: TimeInterval) -> some View {
+        Text(formatTimestamp(max(0, t))).font(.title2.monospacedDigit().weight(.semibold))
     }
 }
 

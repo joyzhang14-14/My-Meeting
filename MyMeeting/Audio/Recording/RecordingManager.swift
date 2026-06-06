@@ -106,7 +106,6 @@ actor RecordingManager {
 
         // 转录消费任务
         startTranscriptionConsume(transcriptionStream)
-        startElapsedTimer()
 
         await MainActor.run {
             model?.recordStartUptime = ProcessInfo.processInfo.systemUptime
@@ -274,19 +273,8 @@ actor RecordingManager {
         }
     }
 
-    private func startElapsedTimer() {
-        let model = stateModel
-        // 纯 MainActor 计时：从 systemUptime 自算，不经 state actor/协作线程池，
-        // 转写推理再忙也不卡（修复"转译时秒表停转"）。
-        elapsedTask = Task { @MainActor in
-            while !Task.isCancelled {
-                if let m = model, m.phase == .recording {
-                    m.elapsed = ProcessInfo.processInfo.systemUptime - m.recordStartUptime - m.pausedAccum
-                }
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-        }
-    }
+    // 计时器已由 UI 层 TimelineView(ElapsedClock) 自驱，读 recordStartUptime/pausedAccum 即可，
+    // 不再需要后台 Task 每秒写 model.elapsed（那会被推理饿死 + 触发整页重渲染）。
 
     private static func mmss(_ seconds: Double) -> String {
         let t = Int(seconds)

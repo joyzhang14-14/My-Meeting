@@ -16,9 +16,9 @@ actor QwenEngine: TranscriptionEngine {
     nonisolated let isLocal = true
 
     static let defaultModelId = "aufklarer/Qwen3-ASR-1.7B-MLX-8bit"
+    // 仅 8-bit：0.6B-4bit 在首次 MLX eval 挂死（库层不可修，详见引擎审计），故移除。
     static let catalog: [(id: String, label: String, sizeMB: UInt32)] = [
         ("aufklarer/Qwen3-ASR-1.7B-MLX-8bit", "Qwen3-ASR 1.7B (8-bit)", 2300),
-        ("aufklarer/Qwen3-ASR-0.6B-MLX-4bit", "Qwen3-ASR 0.6B (4-bit)", 600),
     ]
 
     private let log = Logger(subsystem: AppConstants.bundleID, category: "qwen-asr")

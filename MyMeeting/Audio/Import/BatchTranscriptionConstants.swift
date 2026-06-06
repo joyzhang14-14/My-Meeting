@@ -7,6 +7,6 @@ enum BatchTranscriptionConstants {
     static let maxFileSizeBytes: UInt64 = 20 * 1024 * 1024 * 1024
     static let maxSegmentSamples: Int = 25 * 16_000        // 25 秒 @16kHz
     static let whisperSampleRate: Int = 16_000
-    static let defaultWhisperModel = "large-v3-turbo"
+    static let defaultWhisperModel = "openai_whisper-large-v3_turbo_954MB"
     static let defaultParakeetModel = "parakeet-tdt-0.6b-v3-int8"
 }

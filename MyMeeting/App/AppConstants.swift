@@ -3,7 +3,7 @@ import AppKit
 
 /// 跨模块常量（照搬原 config.rs）。完整 Whisper 目录见 §9。
 enum AppConstants {
-    static let defaultWhisperModel  = "large-v3-turbo"            // 原 DEFAULT_WHISPER_MODEL
+    static let defaultWhisperModel  = "openai_whisper-large-v3_turbo_954MB"  // WhisperKit CoreML 真名
     static let defaultParakeetModel = "parakeet-tdt-0.6b-v3" // FluidAudio CoreML（去 -int8 后缀，对齐 catalog）
     static let defaultQwenModel = "aufklarer/Qwen3-ASR-1.7B-MLX-8bit" // Qwen3-ASR（MLX，中文强）
     /// 本 app 自己的身份。数据目录 = Application Support/<bundleID>/，与 Meetily 完全隔离。

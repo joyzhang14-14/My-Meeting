@@ -159,7 +159,8 @@ actor WhisperEngine: TranscriptionEngine {
         let status = modelStatusCache[name]
         switch status {
         case .available, .corrupted:
-            let dir = modelsDir.appendingPathComponent(name, isDirectory: true)
+            // WhisperKit 落盘到嵌套目录，用 resolvedModelDir 找真实路径再删（否则删不掉）。
+            let dir = resolvedModelDir(name) ?? modelsDir.appendingPathComponent(name, isDirectory: true)
             if FileManager.default.fileExists(atPath: dir.path) {
                 try FileManager.default.removeItem(at: dir)
             }
