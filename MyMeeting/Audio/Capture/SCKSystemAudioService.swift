@@ -8,7 +8,7 @@ import OSLog
 final class SCKAudioOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     var continuation: AsyncStream<[Float]>.Continuation?
     var onStopped: (@Sendable (String) -> Void)?
-    private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000,
+    private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000,
                                        channels: 1, interleaved: false)!
     private var converter: AVAudioConverter?
 
@@ -106,7 +106,7 @@ actor SCKSystemAudioService: SystemAudioService {
         guard isRunningFlag, !paused else { return }
         chunkCounter += 1
         let ts = ProcessInfo.processInfo.systemUptime - startUptime
-        chunksContinuation.yield(AudioChunk(samples: samples, sampleRate: 16_000, timestamp: ts,
+        chunksContinuation.yield(AudioChunk(samples: samples, sampleRate: 48_000, timestamp: ts,
                                             chunkID: chunkCounter, deviceType: .system))
     }
 
