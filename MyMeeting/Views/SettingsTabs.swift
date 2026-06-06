@@ -69,8 +69,6 @@ struct GeneralSettingsTab: View {
     @State private var s = NotificationSettings.default
     @State private var loaded = false
     @State private var testMsg: String?
-    @State private var importBeta = BetaFeatures.importAndRetranscribe
-    @State private var analytics = UserDefaults.standard.bool(forKey: "analyticsEnabled")
     @State private var showMenuBar = ConfigStore.snapshot.general.showInMenuBar
     @State private var retentionDays = ConfigStore.snapshot.general.retentionDays
     @State private var hasCustomIcon = !ConfigStore.snapshot.general.customIconPath.isEmpty
@@ -83,6 +81,13 @@ struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
+            SwiftUI.Section("About") {
+                LabeledContent("My Meeting", value: version)
+                Button("Check for Updates…") { model.updater.checkForUpdates() }
+                    .disabled(!model.updater.canCheckForUpdates)
+                Text("Local-first meeting assistant · Record / Transcribe / AI Summary").font(.caption).foregroundStyle(.secondary)
+            }
+
             SwiftUI.Section("Notifications") {
                 Toggle("Recording started", isOn: bind(\.notificationPreferences.showRecordingStarted))
                 Toggle("Recording stopped", isOn: bind(\.notificationPreferences.showRecordingStopped))
@@ -103,7 +108,7 @@ struct GeneralSettingsTab: View {
                 }
             }
 
-            SwiftUI.Section("General") {
+            SwiftUI.Section("Display") {
                 Toggle("Show menu bar icon", isOn: Binding(
                     get: { showMenuBar },
                     set: { v in showMenuBar = v; ConfigStore.shared.update { $0.general.showInMenuBar = v } }))
@@ -126,28 +131,6 @@ struct GeneralSettingsTab: View {
                 }
             }
 
-            SwiftUI.Section("Beta Features") {
-                Toggle(isOn: Binding(get: { importBeta }, set: { importBeta = $0; BetaFeatures.importAndRetranscribe = $0 })) {
-                    VStack(alignment: .leading) {
-                        Text("Audio Import & Re-transcribe · BETA")
-                        Text("Import external audio files and re-transcribe existing meetings.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            SwiftUI.Section("Privacy") {
-                Toggle("Allow anonymous usage analytics (off by default)", isOn: Binding(
-                    get: { analytics }, set: { analytics = $0; model.analytics.setEnabled($0) }))
-                Text("Events are collected only when enabled; audio and transcripts are never uploaded.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
-            SwiftUI.Section("About") {
-                LabeledContent("My Meeting", value: version)
-                Button("Check for Updates…") { model.updater.checkForUpdates() }
-                    .disabled(!model.updater.canCheckForUpdates)
-                Text("Local-first meeting assistant · Record / Transcribe / AI Summary").font(.caption).foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
         .task { if !loaded { s = await model.notifications.getSettings(); loaded = true } }

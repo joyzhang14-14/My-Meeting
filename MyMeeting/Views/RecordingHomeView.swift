@@ -9,6 +9,8 @@ struct RecordingHomeView: View {
     @State private var showImporter = false
     @State private var pendingImport: PendingImport?
     @State private var enrolled: [SpeakerProfile] = []
+    @State private var vocabTerms: [String] = []
+    @State private var vocabInput = ""
 
     private var audioTypes: [UTType] {
         BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
@@ -28,11 +30,37 @@ struct RecordingHomeView: View {
             }
         }
         .navigationTitle("New Recording")
-        .task { enrolled = await model.enrolledSpeakers() }
+        .task {
+            enrolled = await model.enrolledSpeakers()
+            vocabTerms = Self.parseVocab(ConfigStore.snapshot.transcription.customVocabulary)
+        }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
             if case .success(let url) = result { pendingImport = PendingImport(url: url) }
         }
         .sheet(item: $pendingImport) { p in ImportAudioDialog(pending: p) }
+    }
+
+    // MARK: - 自定义词汇（chip 标签式：加一个 / 删一个）
+
+    private static func parseVocab(_ s: String) -> [String] {
+        var seen = Set<String>(); var out: [String] = []
+        for t in s.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "\n" }) {
+            let term = t.trimmingCharacters(in: .whitespaces)
+            if !term.isEmpty, seen.insert(term.lowercased()).inserted { out.append(term) }
+        }
+        return out
+    }
+    private func addVocab() {
+        let term = vocabInput.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty, !vocabTerms.contains(where: { $0.lowercased() == term.lowercased() }) else { vocabInput = ""; return }
+        vocabTerms.append(term); vocabInput = ""; persistVocab()
+    }
+    private func removeVocab(_ term: String) {
+        vocabTerms.removeAll { $0 == term }; persistVocab()
+    }
+    private func persistVocab() {
+        let joined = vocabTerms.joined(separator: ", ")
+        ConfigStore.shared.update { $0.transcription.customVocabulary = joined }
     }
 
     // MARK: - 语言多选（空=Auto Detect；多选=锁定在这些语言内，不冒第三种）
@@ -123,6 +151,31 @@ struct RecordingHomeView: View {
                                         .foregroundStyle(on ? Color.accentColor : .secondary)
                                     }
                                     .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    // 自定义词汇（chip 输入）：让转写偏向这些人名/术语
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Custom vocabulary (optional)").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            TextField("Add a term, then press Enter", text: $vocabInput)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit { addVocab() }
+                            Button { addVocab() } label: { Image(systemName: "plus") }
+                                .disabled(vocabInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        if !vocabTerms.isEmpty {
+                            FlowLayout(spacing: 6) {
+                                ForEach(vocabTerms, id: \.self) { term in
+                                    HStack(spacing: 4) {
+                                        Text(term).font(.caption)
+                                        Button { removeVocab(term) } label: { Image(systemName: "xmark.circle.fill") }
+                                            .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                    .foregroundStyle(Color.accentColor)
                                 }
                             }
                         }

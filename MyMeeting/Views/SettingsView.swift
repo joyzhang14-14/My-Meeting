@@ -131,34 +131,6 @@ struct EngineSettingsTab: View {
                 }
                 Text("Language is chosen on the New Recording card (multi-select to lock the meeting's languages).")
                     .font(.caption).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Custom vocabulary", systemImage: "text.book.closed")
-                        .font(.subheadline.weight(.semibold))
-                    HStack(spacing: 8) {
-                        TextField("Add a term, then press Enter or ＋", text: $vocabInput)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { addVocab() }
-                        Button { addVocab() } label: { Image(systemName: "plus") }
-                            .disabled(vocabInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                    if !vocabTerms.isEmpty {
-                        FlowLayout(spacing: 6) {
-                            ForEach(vocabTerms, id: \.self) { term in
-                                HStack(spacing: 4) {
-                                    Text(term).font(.caption)
-                                    Button { removeVocab(term) } label: { Image(systemName: "xmark.circle.fill") }
-                                        .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Color.accentColor.opacity(0.15), in: Capsule())
-                                .foregroundStyle(Color.accentColor)
-                            }
-                        }
-                    }
-                    Text("Names, products, jargon, acronyms — transcription will favor these.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
                 if isCloudTx {
                     SecureField("\(txProvider) API Key", text: $cloudKey)
