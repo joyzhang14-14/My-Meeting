@@ -34,6 +34,9 @@ packages:
   PostHog:
     url: https://github.com/PostHog/posthog-ios
     from: 3.9.0
+  TOMLKit:
+    url: https://github.com/LebJe/TOMLKit
+    from: 0.6.0
 
 targets:
   MyMeeting:
@@ -65,6 +68,8 @@ targets:
         product: Qwen3ASR
       - package: PostHog
         product: PostHog
+      - package: TOMLKit
+        product: TOMLKit
       - sdk: libsqlite3.tbd
     configFiles:
       Debug: Support/Signing.xcconfig

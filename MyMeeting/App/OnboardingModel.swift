@@ -18,52 +18,70 @@ struct OnboardingStatus: Codable, Sendable {
     var lastUpdated: String = ISO8601DateFormatter().string(from: Date())
 }
 
-/// 引导状态持久化（UserDefaults）+ 完成时写库（顺序：先写库后置完成位）。照搬 onboarding.rs。
+/// 首启引导状态持久化。重构：改存 ConfigStore（~/.mymeeting/config.toml 的 [onboarding] 段）。
+/// 方法签名不变；完成时仍先写配置（摘要/转写）再置完成位。
 @MainActor @Observable
 final class OnboardingModel {
-    private let key = "onboardingStatus"
     private let log = Logger(subsystem: AppConstants.bundleID, category: "onboarding")
 
-    /// 读不出/解码失败一律回退默认值（容错，永不报错）。对齐原 load_onboarding_status。
+    /// 读不出一律回退默认值（容错）。
     func statusOrDefault() async -> OnboardingStatus {
-        (await loadStatus()) ?? OnboardingStatus()
+        fromConfig(ConfigStore.snapshot.onboarding)
     }
 
-    /// 区分「从未保存」(nil) vs「真实保存值」。对齐原 get_onboarding_status。
+    /// 区分「从未保存」(nil) vs「真实保存值」：用默认初始态（未完成 + step1 + 无 lastUpdated）判定未保存。
     func loadStatus() async -> OnboardingStatus? {
-        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
-        return try? JSONDecoder().decode(OnboardingStatus.self, from: data)
+        let o = ConfigStore.snapshot.onboarding
+        if !o.completed && o.currentStep == 1 && o.lastUpdated.isEmpty { return nil }
+        return fromConfig(o)
     }
 
-    /// 更新 lastUpdated 后写 UserDefaults。
+    /// 更新 lastUpdated 后写 config.toml。
     func saveStatus(_ s: OnboardingStatus) async {
-        var s = s
-        s.lastUpdated = ISO8601DateFormatter().string(from: Date())
-        if let data = try? JSONEncoder().encode(s) {
-            UserDefaults.standard.set(data, forKey: key)
-        }
+        ConfigStore.shared.update { $0.onboarding = toConfig(s) }
     }
 
-    /// 删除 key。
+    /// 重置为默认。
     func resetStatus() async {
-        UserDefaults.standard.removeObject(forKey: key)
+        ConfigStore.shared.update { $0.onboarding = Config.Onboarding() }
     }
 
-    /// 完成引导（顺序很关键：先写库后置完成位）。照搬 complete_onboarding。
+    /// 完成引导（顺序很关键：先写配置后置完成位）。
     func completeOnboarding(model: String, db: DatabasePool) async throws {
-        // 1/2. 先写库（摘要配置 + parakeet 转写配置）
-        // SUM-01 止血：默认 provider 不再用尚未实现的 builtin-ai，改 ollama（本地免费）。完整 MLX 见 Wave 3 §13。
+        // 1/2. 先写摘要配置 + parakeet 转写配置（→ config.toml）
+        // SUM-01 止血：默认 provider 用 ollama（本地免费），builtin-ai MLX 见缺口报告。
         let settings = SettingsRepository(dbPool: db)
         try await settings.saveModelConfig(provider: "ollama", model: model,
                                            whisperModel: "large-v3", ollamaEndpoint: nil)
         try await settings.saveTranscriptConfig(provider: "parakeet",
                                                 model: AppConstants.defaultParakeetModel)
         // 3. 以上成功后才置完成位
-        var s = await statusOrDefault()
-        s.completed = true
-        s.currentStep = 4
-        s.modelStatus.parakeet = "downloaded"
-        s.modelStatus.summary  = "downloaded"
-        await saveStatus(s)
+        ConfigStore.shared.update {
+            $0.onboarding.completed = true
+            $0.onboarding.currentStep = 4
+            $0.onboarding.parakeetModelDownloaded = true
+            $0.onboarding.summaryModelDownloaded = true
+            $0.onboarding.lastUpdated = isoNow()
+        }
+    }
+
+    // MARK: - OnboardingStatus ↔ Config.Onboarding 映射
+
+    private func fromConfig(_ o: Config.Onboarding) -> OnboardingStatus {
+        OnboardingStatus(version: o.version, completed: o.completed, currentStep: o.currentStep,
+                         modelStatus: ModelStatus(parakeet: o.parakeetModelDownloaded ? "downloaded" : "not_downloaded",
+                                                  summary: o.summaryModelDownloaded ? "downloaded" : "not_downloaded"),
+                         lastUpdated: o.lastUpdated)
+    }
+
+    private func toConfig(_ s: OnboardingStatus) -> Config.Onboarding {
+        var o = Config.Onboarding()
+        o.version = s.version
+        o.completed = s.completed
+        o.currentStep = s.currentStep
+        o.parakeetModelDownloaded = (s.modelStatus.parakeet == "downloaded")
+        o.summaryModelDownloaded = (s.modelStatus.summary == "downloaded")
+        o.lastUpdated = isoNow()
+        return o
     }
 }

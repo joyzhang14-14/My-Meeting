@@ -67,9 +67,9 @@ final class AppModel {
             return
         }
         await notifications.initialize()
-        // 提前请求权限：每次启动都触发（让 app 注册进 TCC「麦克风」「屏幕录制」列表），不被引导拦截。
-        _ = await PermissionService.requestMicrophone()
+        // 提前请求权限：屏幕录制先行（避免麦克风弹窗阻塞），让 app 注册进 TCC 列表，不被引导拦截。
         _ = await PermissionService.requestScreenRecording()
+        _ = await PermissionService.requestMicrophone()
         // 首启引导：未完成则进引导。
         let status = await onboarding.statusOrDefault()
         if !status.completed {

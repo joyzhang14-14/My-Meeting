@@ -30,13 +30,15 @@ enum PermissionService {
     /// 授权后需重启 app 生效。
     @discardableResult
     static func requestScreenRecording() async -> Bool {
-        if CGPreflightScreenCaptureAccess() { return true }
-        _ = CGRequestScreenCaptureAccess()   // CGDisplayStream 路径兜底
+        if CGPreflightScreenCaptureAccess() { log.notice("screen: already granted"); return true }
+        log.notice("screen: requesting via SCShareableContent…")
         do {
-            _ = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            _ = try await SCShareableContent.current
+            log.notice("screen: SCShareableContent ok (granted)")
             return true
         } catch {
-            log.info("screen recording not granted yet: \(error.localizedDescription, privacy: .public)")
+            log.notice("screen: SCShareableContent threw — app should now be registered in list: \(error.localizedDescription, privacy: .public)")
+            _ = CGRequestScreenCaptureAccess()   // 兜底再触发一次
             return CGPreflightScreenCaptureAccess()
         }
     }
