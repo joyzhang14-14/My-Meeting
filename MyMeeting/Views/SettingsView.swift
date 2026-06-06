@@ -39,6 +39,31 @@ struct SettingsPage: View {
 /// 转写模型下拉项（id=模型标识，label=展示名）。
 struct TxModelOption: Identifiable, Hashable { let id: String; let label: String }
 
+/// 简单换行布局（chip 平铺自动换行）。
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(.unspecified)
+            if x + sz.width > maxW, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
+            x += sz.width + spacing; rowH = max(rowH, sz.height)
+        }
+        return CGSize(width: maxW == .infinity ? x : maxW, height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let maxW = bounds.width
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(.unspecified)
+            if x + sz.width > maxW, x > 0 { x = 0; y += rowH + spacing; rowH = 0 }
+            s.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(sz))
+            x += sz.width + spacing; rowH = max(rowH, sz.height)
+        }
+    }
+}
+
 struct EngineSettingsTab: View {
     @Environment(AppModel.self) private var model
     // 摘要
@@ -106,24 +131,57 @@ struct EngineSettingsTab: View {
                 }
                 let concreteLangs = Languages.supported(for: txProvider).filter { $0.code != "auto" && $0.code != "auto-translate" }
                 if !concreteLangs.isEmpty {
-                    Menu {
-                        ForEach(concreteLangs) { lang in
-                            Button { toggleLanguage(lang.code) } label: {
-                                Label(lang.name, systemImage: txLanguages.contains(lang.code) ? "checkmark" : "")
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Languages")
+                            Spacer()
+                            Menu {
+                                ForEach(concreteLangs) { lang in
+                                    Button { toggleLanguage(lang.code) } label: {
+                                        Label(lang.name, systemImage: txLanguages.contains(lang.code) ? "checkmark" : "")
+                                    }
+                                }
+                                if !txLanguages.isEmpty { Divider(); Button("Clear (auto-detect)") { txLanguages = []; applyLanguage() } }
+                            } label: { Label("Add", systemImage: "plus.circle") }
+                            .menuStyle(.borderlessButton).fixedSize()
+                        }
+                        // 选中的语言直接平铺成 chip（不用点开下拉就能看见），点 × 移除
+                        if txLanguages.isEmpty {
+                            Text(txTranslate ? "Auto-detect → translate to English" : "Auto-detect (all languages)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            FlowLayout(spacing: 6) {
+                                ForEach(txLanguages.sorted(), id: \.self) { code in
+                                    HStack(spacing: 4) {
+                                        Text(Languages.name(for: code)).font(.caption)
+                                        Button { toggleLanguage(code) } label: { Image(systemName: "xmark.circle.fill") }
+                                            .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                    .foregroundStyle(Color.accentColor)
+                                }
                             }
                         }
-                        if !txLanguages.isEmpty { Divider(); Button("Clear (auto-detect)") { txLanguages = []; applyLanguage() } }
-                    } label: { LabeledContent("Languages", value: languageSummary) }
+                    }
                     Toggle("Translate to English", isOn: $txTranslate)
                         .disabled(txLanguages.count == 1)
                         .onChange(of: txTranslate) { _, _ in applyLanguage() }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("Custom vocabulary — names, terms, acronyms (comma-separated)", text: $txVocab, axis: .vertical)
-                        .lineLimit(1...3)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Custom vocabulary", systemImage: "text.book.closed")
+                        .font(.subheadline.weight(.semibold))
+                    TextField("e.g. 小王, Acme Corp, Kubernetes, RAG …", text: $txVocab, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(3...6)
+                        .padding(8)
+                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
                         .onChange(of: txVocab) { _, v in Task { await ConfigStore.shared.update { $0.transcription.customVocabulary = v } } }
-                    Text("Bias transcription toward these terms (people, products, jargon).").font(.caption).foregroundStyle(.secondary)
+                    Text("Names, products, jargon, acronyms (comma-separated) — transcription will favor these.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
+                .padding(.vertical, 4)
                 Text(engineHint).font(.caption).foregroundStyle(.secondary)
                 if isCloudTx {
                     SecureField("\(txProvider) API Key", text: $cloudKey)
