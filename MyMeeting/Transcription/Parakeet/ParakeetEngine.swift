@@ -28,26 +28,24 @@ actor ParakeetEngine: TranscriptionEngine {
 
     func loadModel(_ name: String) async throws {
         if loadedModelName == name, asr != nil { return }
-        let info = try store.info(for: name)
-        switch info.status {
-        case .available:
-            await unloadModel()
-            do {
-                let models = try await AsrModels.load(from: info.path, version: info.version.fluidVersion)
-                asr = AsrManager(config: .default, models: models)
-                loadedModelName = name
-                log.info("parakeet model loaded: \(name, privacy: .public)")
-            } catch {
-                throw ParakeetEngineError.other("Failed to load \(name): \(error)")
-            }
-        case .missing:
+        guard let entry = ParakeetModelCatalog.catalog.first(where: { $0.name == name }) else {
             throw ParakeetEngineError.modelNotFound(name)
-        case .downloading:
-            throw ParakeetEngineError.other("Model is downloading")
-        case .error(let m):
-            throw ParakeetEngineError.other(m)
-        case .corrupted:
-            throw ParakeetEngineError.other("Model is corrupted; re-download required")
+        }
+        let dir = store.modelDir(name)
+        await unloadModel()
+        do {
+            let models: AsrModels
+            if AsrModels.modelsExist(at: dir) {
+                models = try await AsrModels.load(from: dir, version: entry.version.fluidVersion)
+            } else {
+                // 本地无则下载 + 加载（FluidAudio CoreML）
+                models = try await AsrModels.downloadAndLoad(to: dir, version: entry.version.fluidVersion)
+            }
+            asr = AsrManager(config: .default, models: models)
+            loadedModelName = name
+            log.info("parakeet model loaded: \(name, privacy: .public)")
+        } catch {
+            throw ParakeetEngineError.other("Failed to load \(name): \(error)")
         }
     }
 
@@ -80,7 +78,8 @@ actor ParakeetEngine: TranscriptionEngine {
         defer { activeDownloads.remove(name) }
         progress(0.0)
         do {
-            _ = try await AsrModels.downloadAndLoad(to: store.modelDir(name), version: entry.version.fluidVersion)
+            _ = try await AsrModels.download(to: store.modelDir(name), version: entry.version.fluidVersion,
+                                             progressHandler: { dp in progress(dp.fractionCompleted) })
         } catch {
             throw ParakeetEngineError.downloadFailed("\(error)")
         }

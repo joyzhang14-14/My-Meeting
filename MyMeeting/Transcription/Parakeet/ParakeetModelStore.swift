@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import FluidAudio
 import OSLog
 
 /// Parakeet 模型目录定位/发现/校验/删除。models/parakeet/<model_name>/。
@@ -14,14 +15,13 @@ struct ParakeetModelStore: Sendable {
     func modelDir(_ name: String) -> URL { parakeetDir.appendingPathComponent(name, isDirectory: true) }
     func modelsDirectory() -> URL { parakeetDir }
 
-    /// 完整性校验：目录总大小 >= sizeMB*0.89（拦截半截下载）。
+    /// 完整性校验：用 FluidAudio 的 modelsExist 判定 CoreML 模型齐全。
     func status(of name: String, sizeMB: UInt32) -> ParakeetModelStatus {
         let dir = modelDir(name)
         guard FileManager.default.fileExists(atPath: dir.path) else { return .missing }
+        if AsrModels.modelsExist(at: dir) { return .available }
         let bytes = Self.dirSize(dir)
-        let minBytes = UInt64(Double(sizeMB) * 1024 * 1024 * 0.89)
-        if bytes >= minBytes { return .available }
-        if bytes > 0 { return .corrupted(fileSize: bytes, expectedMinSize: minBytes) }
+        if bytes > 0 { return .corrupted(fileSize: bytes, expectedMinSize: UInt64(Double(sizeMB) * 1024 * 1024 * 0.89)) }
         return .missing
     }
 

@@ -6,21 +6,35 @@ final class ModelDownloadState {
     var progress: [String: Double] = [:]
 }
 
-/// 设置（标签页式）。功能版：转写 provider + 模型管理（完整设置面板见 §19）。
-struct SettingsView: View {
+/// 设置页（主窗口内，分段切换）。替代独立 Settings Scene。
+struct SettingsPage: View {
+    enum Section: String, CaseIterable, Identifiable { case summary = "Summary", transcription = "Transcription", models = "Models"; var id: String { rawValue } }
+    @State private var section: Section = .summary
+
     var body: some View {
-        TabView {
-            Tab("Summary", systemImage: "sparkles") {
-                SummarySettingsTab()
+        VStack(spacing: 0) {
+            Picker("", selection: $section) {
+                ForEach(Section.allCases) { Text($0.rawValue).tag($0) }
             }
-            Tab("Transcription", systemImage: "waveform") {
-                TranscriptionSettingsTab()
-            }
-            Tab("Models", systemImage: "shippingbox") {
-                ModelsSettingsTab()
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 420)
+            .padding(16)
+            Divider()
+            ScrollView {
+                Group {
+                    switch section {
+                    case .summary: SummarySettingsTab()
+                    case .transcription: TranscriptionSettingsTab()
+                    case .models: ModelsSettingsTab()
+                    }
+                }
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
             }
         }
-        .frame(width: 640, height: 480)
+        .navigationTitle("Settings")
     }
 }
 
@@ -35,7 +49,7 @@ struct SummarySettingsTab: View {
 
     var body: some View {
         Form {
-            Section("AI Summary Engine") {
+            SwiftUI.Section("AI Summary Engine") {
                 Picker("Provider", selection: $provider) {
                     ForEach(providers, id: \.self) { Text($0).tag($0) }
                 }
@@ -44,9 +58,9 @@ struct SummarySettingsTab: View {
                     SecureField("API Key", text: $apiKey)
                 }
             }
-            Section {
-                Button("Save") { save() }
-                if saved { Text("Saved ✓").foregroundStyle(.green).font(.caption) }
+            SwiftUI.Section {
+                Button("Save") { save() }.buttonStyle(.borderedProminent)
+                if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
             }
         }
         .formStyle(.grouped)
@@ -56,8 +70,7 @@ struct SummarySettingsTab: View {
 
     private func load() async {
         if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getModelConfig() {
-            provider = cfg.provider
-            modelName = cfg.model
+            provider = cfg.provider; modelName = cfg.model
         }
         let k = try? await SettingsRepository(dbPool: model.dbPool).getApiKey(provider: provider)
         apiKey = (k ?? nil) ?? ""
@@ -77,21 +90,18 @@ struct SummarySettingsTab: View {
 struct TranscriptionSettingsTab: View {
     @Environment(AppModel.self) private var model
     @State private var provider = "parakeet"
-    @State private var language = "auto-translate"
 
     var body: some View {
         Form {
-            Section("Engine") {
+            SwiftUI.Section("Transcription Engine") {
                 Picker("Provider", selection: $provider) {
-                    Text("Parakeet (FluidAudio)").tag("parakeet")
+                    Text("Parakeet (FluidAudio, fast)").tag("parakeet")
                     Text("Whisper (WhisperKit)").tag("localWhisper")
                 }
-                Picker("Language", selection: $language) {
-                    Text("Auto-detect + translate").tag("auto-translate")
-                    Text("Auto-detect").tag("auto")
-                    Text("中文").tag("zh")
-                    Text("English").tag("en")
-                }
+                Text(provider == "parakeet"
+                     ? "Local CoreML/ANE, 120-190× realtime, multilingual."
+                     : "Local CoreML/ANE, high accuracy, supports translation.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -100,14 +110,15 @@ struct TranscriptionSettingsTab: View {
     }
 
     private func load() async {
-        if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getTranscriptConfig() {
-            provider = cfg.provider
-        }
+        if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getTranscriptConfig() { provider = cfg.provider }
     }
 
     private func save(provider: String) {
         let m = provider == "parakeet" ? AppConstants.defaultParakeetModel : AppConstants.defaultWhisperModel
-        Task { try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: provider, model: m) }
+        Task {
+            try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: provider, model: m)
+            await model.refreshModelReady()
+        }
     }
 }
 
@@ -119,16 +130,14 @@ struct ModelsSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Parakeet Models") {
+            SwiftUI.Section("Parakeet Models (recommended)") {
                 ForEach(parakeetModels) { m in
-                    row(name: m.name, desc: m.description, sizeMB: m.sizeMB,
-                        available: m.status == .available, isWhisper: false)
+                    row(name: m.name, desc: m.description, sizeMB: m.sizeMB, available: m.status == .available, isWhisper: false)
                 }
             }
-            Section("Whisper Models") {
+            SwiftUI.Section("Whisper Models") {
                 ForEach(whisperModels) { m in
-                    row(name: m.name, desc: m.description, sizeMB: m.sizeMB,
-                        available: m.status == .available, isWhisper: true)
+                    row(name: m.name, desc: m.description, sizeMB: m.sizeMB, available: m.status == .available, isWhisper: true)
                 }
             }
         }
@@ -147,9 +156,10 @@ struct ModelsSettingsTab: View {
             if let p = dl.progress[name] {
                 ProgressView(value: p).frame(width: 90)
             } else if available {
+                Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
                 Button("Delete", role: .destructive) { delete(name, isWhisper: isWhisper) }
             } else {
-                Button("Download") { download(name, isWhisper: isWhisper) }
+                Button("Download") { download(name, isWhisper: isWhisper) }.buttonStyle(.borderedProminent).controlSize(.small)
             }
         }
     }
@@ -162,17 +172,13 @@ struct ModelsSettingsTab: View {
     private func download(_ name: String, isWhisper: Bool) {
         dl.progress[name] = 0
         let state = dl
-        let cb: @Sendable (Double) -> Void = { p in
-            Task { @MainActor in state.progress[name] = p }
-        }
+        let cb: @Sendable (Double) -> Void = { p in Task { @MainActor in state.progress[name] = p } }
         Task {
-            if isWhisper {
-                try? await model.transcription.whisper.downloadModel(name, progress: cb)
-            } else {
-                try? await model.transcription.parakeet.downloadModel(name, progress: cb)
-            }
+            if isWhisper { try? await model.transcription.whisper.downloadModel(name, progress: cb) }
+            else { try? await model.transcription.parakeet.downloadModel(name, progress: cb) }
             dl.progress[name] = nil
             await refresh()
+            await model.refreshModelReady()
         }
     }
 
@@ -181,6 +187,7 @@ struct ModelsSettingsTab: View {
             if isWhisper { _ = try? await model.transcription.whisper.deleteModel(name) }
             else { _ = try? await model.transcription.parakeet.deleteModel(name) }
             await refresh()
+            await model.refreshModelReady()
         }
     }
 }

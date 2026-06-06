@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 菜单栏内容（替代 tray.rs）。照搬 2.5。
+/// 菜单栏：仅快速录音控制 + 打开主窗口（设置等都在主窗口内）。
 struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -11,36 +11,29 @@ struct MenuBarContent: View {
         Divider()
         switch rs.phase {
         case .idle:
-            Button("Start Recording") { toggle() }
+            Button("Start Recording") {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                openWindow(id: "main")
+                Task { await model.startRecording(meetingName: nil) }
+            }
         case .recording:
-            Button("⏸ Pause Recording") { Task { try? await model.recordingManager.pause() } }
-            Button("⏹ Stop Recording") { toggle() }
+            Button("⏸ Pause Recording") { Task { await model.pauseResume() } }
+            Button("⏹ Stop Recording") { Task { await model.stopRecording() } }
         case .paused:
-            Button("▶ Resume Recording") { Task { try? await model.recordingManager.resume() } }
-            Button("⏹ Stop Recording") { toggle() }
+            Button("▶ Resume Recording") { Task { await model.pauseResume() } }
+            Button("⏹ Stop Recording") { Task { await model.stopRecording() } }
         }
         Divider()
         Button("Open Main Window") {
             NSApplication.shared.activate(ignoringOtherApps: true)
             openWindow(id: "main")
         }
-        SettingsLink { Text("Settings") }
-        Button("Check for Updates") { model.updater.checkForUpdates() }
-            .disabled(!model.updater.canCheckForUpdates)
+        Button("Settings") {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            openWindow(id: "main")
+            model.openSettings()
+        }
         Divider()
         Button("Quit") { NSApplication.shared.terminate(nil) }
-    }
-
-    private func toggle() {
-        let rs = model.recordingState
-        Task {
-            if rs.isRecording {
-                _ = try? await model.recordingManager.stop()
-            } else {
-                NSApplication.shared.activate(ignoringOtherApps: true)
-                openWindow(id: "main")
-                try? await model.recordingManager.start(mic: nil, system: nil, meetingName: nil)
-            }
-        }
     }
 }

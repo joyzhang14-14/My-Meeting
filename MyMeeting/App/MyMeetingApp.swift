@@ -15,19 +15,8 @@ struct MyMeetingApp: App {
         }
         .defaultSize(width: 1100, height: 700)
         .windowResizability(.contentSize)
-        .commands {
-            CommandGroup(after: .appInfo) {
-                Button("检查更新…") { model.updater.checkForUpdates() }
-                    .disabled(!model.updater.canCheckForUpdates)
-            }
-        }
 
-        // ② 设置窗口（⌘,）。SwiftUI.Settings 消歧（与 GRDB Settings Record 同名）
-        SwiftUI.Settings {
-            SettingsView().environment(model)
-        }
-
-        // ③ 菜单栏控制（替代 tray）
+        // ② 菜单栏控制（替代 tray）。设置等都在主窗口内。
         MenuBarExtra("Meetily", systemImage: "waveform") {
             MenuBarContent().environment(model)
         }

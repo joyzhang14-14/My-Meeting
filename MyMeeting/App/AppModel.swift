@@ -3,37 +3,44 @@ import Observation
 import GRDB
 import OSLog
 
-/// 根状态聚合（替代原 7 个 React Context）。功能完整但简化版（见 BUILD-LOG）。
+/// 根状态聚合（替代原 7 个 React Context）。所有设置/转译/操作均经主窗口，不依赖独立 Settings Scene。
 @MainActor @Observable
 final class AppModel {
-    let database: AppDatabase                   // §3
-    let onboarding = OnboardingModel()          // 2.11
-    let updater = UpdaterService()              // 2.12
-    let recordingState: RecordingStateModel     // §7/§17
-    let transcription: TranscriptionService     // §9-§12
-    let recordingManager: RecordingManager      // §7
-    let summary: SummaryService                 // §13-§15
-    let notifications = NotificationService()    // §16
-    let analytics = AnalyticsService()           // §16
-    let importService = AudioImportService()     // §8
-    var languagePreference: String = "auto-translate"  // 2.3.1
+    let database: AppDatabase
+    let onboarding = OnboardingModel()
+    let updater = UpdaterService()
+    let recordingState: RecordingStateModel
+    let transcription: TranscriptionService
+    let recordingManager: RecordingManager
+    let summary: SummaryService
+    let notifications = NotificationService()
+    let analytics = AnalyticsService()
+    let importService = AudioImportService()
+    var languagePreference: String = "auto-translate"
 
-    // 全局导航
+    // 导航（in-window）
+    enum Route: Equatable { case home, meeting(String), settings }
     var selectedMeetingID: String?
+    var showSettings = false
     var meetings: [Meeting] = []
+
+    // 瞬时状态
+    var statusMessage: String?
+    var errorMessage: String?
     var importing = false
+    var importProgress: Double?
+    var modelDownloadProgress: Double?
+    var transcriptionModelReady = false
 
     var dbPool: DatabasePool { database.dbPool }
-
+    private let log = Logger(subsystem: AppConstants.bundleID, category: "app")
     private var meetingsObservation: AnyDatabaseCancellable?
 
     init() {
-        let log = Logger(subsystem: AppConstants.bundleID, category: "app")
         do {
             self.database = try DatabaseSetup.bootstrap()
-            log.info("database ready")
         } catch {
-            log.fault("database bootstrap failed: \(error.localizedDescription, privacy: .public)")
+            Logger(subsystem: AppConstants.bundleID, category: "app").fault("db bootstrap failed: \(error.localizedDescription, privacy: .public)")
             fatalError("Database bootstrap failed: \(error)")
         }
         let sm = RecordingStateModel()
@@ -46,29 +53,149 @@ final class AppModel {
         startMeetingsObservation()
     }
 
-    /// 启动检查（预热引擎；通知授权；onboarding 状态）。RootView.task 调用。
+    /// 启动：请求权限（弹窗）、预热、刷新模型就绪状态。
     func bootstrap() async {
         await notifications.initialize()
-        await notifications.setConsent(true)        // 首启默认 consent=true（§2.4）
+        await notifications.setConsent(true)
         _ = await notifications.requestAuthorization()
+        _ = await PermissionService.requestMicrophone()
+        _ = PermissionService.requestScreenRecording()
+        await refreshModelReady()
         try? await transcription.prewarm()
+        if let testFile = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_IMPORT"] {
+            await runSelfTest(file: testFile)
+        }
     }
 
-    /// 导入音频文件为新会议（§8 Beta）。
+    /// 调试自测（env MEETILY_SELFTEST_IMPORT 驱动）：确保模型→导入→记日志。
+    private func runSelfTest(file: String) async {
+        let provider = ProcessInfo.processInfo.environment["MEETILY_SELFTEST_PROVIDER"] ?? "parakeet"
+        log.info("SELFTEST start provider=\(provider, privacy: .public) file=\(file, privacy: .public)")
+        try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(
+            provider: provider,
+            model: provider == "localWhisper" ? AppConstants.defaultWhisperModel : AppConstants.defaultParakeetModel)
+        if !(await transcription.isModelAvailable()) {
+            log.info("SELFTEST downloading model…")
+            await downloadTranscriptionModel()
+        }
+        await refreshModelReady()
+        log.info("SELFTEST modelReady=\(self.transcriptionModelReady)")
+        await importAudio(url: URL(fileURLWithPath: file))
+        log.info("SELFTEST done meetings=\(self.meetings.count) selected=\(self.selectedMeetingID ?? "nil", privacy: .public) error=\(self.errorMessage ?? "none", privacy: .public)")
+    }
+
+    func refreshModelReady() async {
+        transcriptionModelReady = await transcription.isModelAvailable()
+    }
+
+    // MARK: - 导航
+
+    func openHome() { selectedMeetingID = nil; showSettings = false }
+    func openSettings() { showSettings = true; selectedMeetingID = nil }
+    func openMeeting(_ id: String) { selectedMeetingID = id; showSettings = false }
+
+    // MARK: - 录音
+
+    func startRecording(meetingName: String?) async {
+        errorMessage = nil
+        guard await PermissionService.requestMicrophone() else {
+            errorMessage = "需要麦克风权限。请在 系统设置 → 隐私与安全性 → 麦克风 中允许 Meetily。"
+            return
+        }
+        _ = PermissionService.requestScreenRecording()
+        guard await transcription.isModelAvailable() else {
+            errorMessage = "尚未下载转录模型。请到 设置 → 模型 下载一个模型。"
+            return
+        }
+        do {
+            try await recordingManager.start(mic: nil, system: nil, meetingName: meetingName)
+            await notifications.showRecordingStarted(meetingName: meetingName)
+            analytics.trackRecordingStarted()
+        } catch {
+            errorMessage = "无法开始录音：\(error.localizedDescription)"
+        }
+    }
+
+    func pauseResume() async {
+        do {
+            if recordingState.isPaused { try await recordingManager.resume() }
+            else { try await recordingManager.pause() }
+        } catch { errorMessage = "\(error.localizedDescription)" }
+    }
+
+    func stopRecording() async {
+        let rs = recordingState
+        let segs = rs.liveSegments
+        let name = rs.meetingName ?? "Meeting"
+        let folder = rs.meetingFolderURL?.path
+        _ = try? await recordingManager.stop()
+        await notifications.showRecordingStopped()
+        if !segs.isEmpty {
+            if let mid = try? await TranscriptRepository(dbPool: dbPool)
+                .saveTranscript(meetingTitle: name, segments: segs, folderPath: folder) {
+                openMeeting(mid)
+            }
+        }
+        rs.liveSegments = []
+    }
+
+    // MARK: - 导入
+
     func importAudio(url: URL) async {
-        guard importService.validate(url: url), !importing else { return }
-        importing = true
-        defer { importing = false }
+        errorMessage = nil
+        guard importService.validate(url: url) else { errorMessage = "不支持的音频格式。"; return }
+        guard !importing else { return }
+        guard await transcription.isModelAvailable() else {
+            errorMessage = "尚未下载转录模型。请到 设置 → 模型 下载一个模型。"
+            return
+        }
+        importing = true; importProgress = 0; statusMessage = "解码音频…"
+        defer { importing = false; importProgress = nil; statusMessage = nil }
         do {
             let engine = try await transcription.resolveEngine()
             let mid = try await importService.start(
                 sourceURL: url, title: nil, engine: engine, dbPool: dbPool,
-                language: nil, task: .translate, progress: { _, _ in })
-            selectedMeetingID = mid
+                language: nil, task: .translate,
+                progress: { pct, msg in
+                    Task { @MainActor in self.importProgress = Double(pct) / 100; self.statusMessage = msg }
+                })
+            openMeeting(mid)
         } catch {
-            Logger(subsystem: AppConstants.bundleID, category: "app")
-                .error("import failed: \(error.localizedDescription, privacy: .public)")
+            errorMessage = "导入失败：\(error.localizedDescription)"
         }
+    }
+
+    // MARK: - 模型下载
+
+    func downloadTranscriptionModel() async {
+        let provider = (try? await SettingsRepository(dbPool: dbPool).getTranscriptConfig().provider) ?? "parakeet"
+        errorMessage = nil
+        modelDownloadProgress = 0
+        defer { modelDownloadProgress = nil }
+        let cb: @Sendable (Double) -> Void = { p in Task { @MainActor in self.modelDownloadProgress = p } }
+        do {
+            if provider == "localWhisper" {
+                try await transcription.whisper.downloadModel(AppConstants.defaultWhisperModel, progress: cb)
+            } else {
+                try await transcription.parakeet.downloadModel(AppConstants.defaultParakeetModel, progress: cb)
+            }
+            await refreshModelReady()
+        } catch {
+            errorMessage = "模型下载失败：\(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - 摘要
+
+    func generateSummary(meetingID: String, transcriptText: String) async {
+        errorMessage = nil
+        statusMessage = "生成摘要中…"
+        defer { statusMessage = nil }
+        let cfg = try? await SettingsRepository(dbPool: dbPool).getModelConfig()
+        let provider = cfg?.provider ?? "claude"
+        let modelName = cfg?.model ?? "claude-sonnet-4-6"
+        _ = try? await summary.process(meetingID: meetingID, text: transcriptText, provider: provider, modelName: modelName)
+        analytics.trackSummaryGenerated(provider: provider)
     }
 
     private func startMeetingsObservation() {
@@ -76,11 +203,8 @@ final class AppModel {
             try Meeting.order(Column("created_at").desc).fetchAll(db)
         }
         meetingsObservation = observation.start(
-            in: database.dbPool,
-            scheduling: .immediate,
+            in: database.dbPool, scheduling: .immediate,
             onError: { _ in },
-            onChange: { [weak self] meetings in
-                MainActor.assumeIsolated { self?.meetings = meetings }
-            })
+            onChange: { [weak self] meetings in MainActor.assumeIsolated { self?.meetings = meetings } })
     }
 }

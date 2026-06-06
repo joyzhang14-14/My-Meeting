@@ -10,110 +10,120 @@ struct RecordingHomeView: View {
         VStack(spacing: 0) {
             controlBar(rs)
             Divider()
+            if let status = model.statusMessage {
+                InlineBanner(kind: .info, text: status).padding([.horizontal, .top])
+            }
+            if !model.transcriptionModelReady && rs.phase == .idle {
+                modelGate.padding([.horizontal, .top])
+            }
             transcriptArea(rs)
         }
-        .frame(minWidth: 500, minHeight: 400)
         .navigationTitle("New Recording")
+        .toolbar { ToolbarItem(placement: .principal) { Text("New Recording").font(.headline) } }
     }
+
+    // MARK: - 控制条
 
     @ViewBuilder
     private func controlBar(_ rs: RecordingStateModel) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             switch rs.phase {
             case .idle:
                 TextField("Meeting name (optional)", text: $meetingName)
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 280)
+                    .frame(maxWidth: 320)
                 Button {
                     let name = meetingName.isEmpty ? nil : meetingName
-                    Task { try? await model.recordingManager.start(mic: nil, system: nil, meetingName: name) }
+                    Task { await model.startRecording(meetingName: name) }
                 } label: {
-                    Label("Start Recording", systemImage: "record.circle").foregroundStyle(.red)
+                    Label("Start Recording", systemImage: "record.circle")
                 }
-            case .recording, .paused:
-                Image(systemName: rs.phase == .paused ? "pause.circle.fill" : "record.circle.fill")
-                    .foregroundStyle(rs.phase == .paused ? .orange : .red)
-                Text(formatTimestamp(rs.elapsed)).font(.title3.monospacedDigit())
-                if let name = rs.meetingName { Text(name).foregroundStyle(.secondary).lineLimit(1) }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
                 Spacer()
-                if rs.phase == .recording {
-                    Button("Pause") { Task { try? await model.recordingManager.pause() } }
-                } else {
-                    Button("Resume") { Task { try? await model.recordingManager.resume() } }
+            case .recording, .paused:
+                ZStack {
+                    Circle().fill(rs.phase == .paused ? Color.orange.opacity(0.2) : Color.red.opacity(0.2))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: rs.phase == .paused ? "pause.fill" : "waveform")
+                        .foregroundStyle(rs.phase == .paused ? .orange : .red)
+                        .symbolEffect(.variableColor.iterative, isActive: rs.phase == .recording)
                 }
-                Button("Stop", role: .destructive) { stopRecording(rs) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(formatTimestamp(rs.elapsed)).font(.title2.monospacedDigit().weight(.semibold))
+                    if let name = rs.meetingName { Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer()
+                Button(rs.phase == .paused ? "Resume" : "Pause") { Task { await model.pauseResume() } }
+                    .buttonStyle(.bordered)
+                Button("Stop", role: .destructive) { Task { await model.stopRecording() } }
+                    .buttonStyle(.borderedProminent).tint(.red)
             }
-            if rs.phase == .idle { Spacer() }
         }
-        .padding()
-        .overlay(alignment: .bottomLeading) {
-            if let err = rs.lastErrorMessage {
-                Text(err).font(.caption).foregroundStyle(.red).padding(.horizontal)
+        .padding(16)
+    }
+
+    // MARK: - 模型未就绪提示
+
+    @ViewBuilder
+    private var modelGate: some View {
+        if let p = model.modelDownloadProgress {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Downloading transcription model…").font(.callout)
+                ProgressView(value: p)
             }
+            .card()
+        } else {
+            InlineBanner(kind: .info,
+                         text: "No transcription model downloaded yet.",
+                         action: ("Download", { Task { await model.downloadTranscriptionModel() } }))
         }
     }
+
+    // MARK: - 转写区
 
     @ViewBuilder
     private func transcriptArea(_ rs: RecordingStateModel) -> some View {
         if rs.liveSegments.isEmpty {
-            ContentUnavailableView("No transcript yet",
-                                   systemImage: "waveform",
-                                   description: Text(rs.phase == .idle ? "Start recording to see live transcription." : "Listening…"))
+            ContentUnavailableView {
+                Label("No transcript yet", systemImage: "waveform")
+            } description: {
+                Text(rs.phase == .idle ? "Start recording to see live transcription." : "Listening…")
+            }
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(rs.liveSegments) { seg in
-                            TranscriptRow(segment: seg)
-                        }
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(rs.liveSegments) { seg in TranscriptRow(segment: seg) }
                     }
-                    .padding()
+                    .padding(16)
                 }
                 .onChange(of: rs.liveSegments.count) { _, _ in
-                    if let last = rs.liveSegments.last {
-                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
+                    if let last = rs.liveSegments.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-        }
-    }
-
-    private func stopRecording(_ rs: RecordingStateModel) {
-        let segs = rs.liveSegments
-        let name = rs.meetingName ?? "Meeting"
-        let folder = rs.meetingFolderURL?.path
-        Task {
-            _ = try? await model.recordingManager.stop()
-            if !segs.isEmpty {
-                let repo = TranscriptRepository(dbPool: model.dbPool)
-                if let meetingID = try? await repo.saveTranscript(meetingTitle: name, segments: segs, folderPath: folder) {
-                    model.selectedMeetingID = meetingID
-                }
-            }
-            rs.liveSegments = []
         }
     }
 }
 
-/// 单条 transcript 行（[mm:ss] 文本 + 置信度点）。
+/// 单条 transcript 行。
 struct TranscriptRow: View {
     let segment: TranscriptSegment
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 10) {
             Text(formatTimestamp(segment.audioStartTime))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 70, alignment: .leading)
+                .frame(width: 64, alignment: .leading)
             if let c = segment.confidence {
                 Circle()
                     .fill(c >= 0.6 ? Color.green : (c >= 0.3 ? Color.yellow : Color.red))
-                    .frame(width: 6, height: 6)
-                    .padding(.top, 6)
+                    .frame(width: 6, height: 6).padding(.top, 6)
             }
-            Text(segment.text)
-                .textSelection(.enabled)
+            Text(segment.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
+        .padding(.vertical, 4)
     }
 }

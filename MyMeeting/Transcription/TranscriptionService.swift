@@ -51,6 +51,17 @@ final class TranscriptionService {
         await engine?.unloadModel()
     }
 
+    /// 当前 provider 的模型是否本地就绪（不触发下载）。
+    func isModelAvailable() async -> Bool {
+        switch await currentProvider() {
+        case "parakeet": return await parakeet.hasAvailableModels()
+        case "localWhisper": return await whisper.hasAvailableModels()
+        default: return true   // 云端流式无需本地模型
+        }
+    }
+
+    func currentProviderName() async -> String { await currentProvider() }
+
     private func currentProvider() async -> String {
         guard let dbPool else { return "parakeet" }
         let cfg = try? await SettingsRepository(dbPool: dbPool).getTranscriptConfig()

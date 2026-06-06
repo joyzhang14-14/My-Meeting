@@ -1,53 +1,79 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 侧边栏：会议列表（ValueObservation 自动刷新）+ 新建录音入口。
+/// 侧边栏：导航（新建录音 / 设置 / 导入）+ 会议列表。
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var showImporter = false
 
     private var audioTypes: [UTType] {
-        BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) }
+        BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
     }
 
     var body: some View {
-        @Bindable var model = model
-        List(selection: $model.selectedMeetingID) {
+        List {
+            Section {
+                navRow(title: "New Recording", systemImage: "mic.circle.fill",
+                       selected: !model.showSettings && model.selectedMeetingID == nil) {
+                    model.openHome()
+                }
+                Button {
+                    showImporter = true
+                } label: {
+                    Label {
+                        HStack {
+                            Text("Import Audio")
+                            if model.importing { Spacer(); ProgressView().controlSize(.small) }
+                        }
+                    } icon: { Image(systemName: "square.and.arrow.down") }
+                }
+                .buttonStyle(.plain)
+                .disabled(model.importing)
+                navRow(title: "Settings", systemImage: "gearshape.fill", selected: model.showSettings) {
+                    model.openSettings()
+                }
+            }
+
             Section("Meetings") {
+                if model.meetings.isEmpty {
+                    Text("No meetings yet").font(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(model.meetings) { m in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.title).lineLimit(1)
-                        Text(String(m.createdAt.prefix(16)).replacingOccurrences(of: "T", with: " "))
-                            .font(.caption).foregroundStyle(.secondary)
+                    Button { model.openMeeting(m.id) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.title).lineLimit(1).foregroundStyle(.primary)
+                            Text(prettyDate(m.createdAt)).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    .tag(m.id)
+                    .buttonStyle(.plain)
+                    .listRowBackground(model.selectedMeetingID == m.id ? Color.accentColor.opacity(0.15) : Color.clear)
                 }
             }
         }
         .navigationTitle("Meetily")
-        .frame(minWidth: 220)
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    model.selectedMeetingID = nil
-                } label: {
-                    Label("New Recording", systemImage: "mic.circle")
-                }
-            }
-            ToolbarItem {
-                Button {
-                    showImporter = true
-                } label: {
-                    if model.importing { ProgressView().controlSize(.small) }
-                    else { Label("Import Audio", systemImage: "square.and.arrow.down") }
-                }
-                .disabled(model.importing)
-            }
-        }
+        .frame(minWidth: 230)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
             if case .success(let url) = result {
-                Task { await model.importAudio(url: url) }
+                let ok = url.startAccessingSecurityScopedResource()
+                Task {
+                    await model.importAudio(url: url)
+                    if ok { url.stopAccessingSecurityScopedResource() }
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func navRow(title: String, systemImage: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .foregroundStyle(selected ? Color.accentColor : .primary)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(selected ? Color.accentColor.opacity(0.15) : Color.clear)
+    }
+
+    private func prettyDate(_ iso: String) -> String {
+        String(iso.prefix(16)).replacingOccurrences(of: "T", with: "  ")
     }
 }
