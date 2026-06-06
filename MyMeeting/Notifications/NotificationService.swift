@@ -42,17 +42,40 @@ actor NotificationService {
     func setConsent(_ given: Bool) async { settings.consentGiven = given; try? store.save(settings) }
     func getSettings() async -> NotificationSettings { settings }
     func setSettings(_ s: NotificationSettings) async { settings = s; try? store.save(s) }
+    func setManualDnd(_ on: Bool) async { settings.manualDndMode = on; try? store.save(settings) }
 
-    /// macOS 无公开 Focus/DND 查询 API → 返回 false（§14/§16）。
+    /// macOS 无公开 Focus/DND 查询 API → 用手动开关。
     func isDNDActive() async -> Bool { settings.manualDndMode }
 
+    /// 门控判定链（§16.1.4）。.test 恒放行。
+    private func shouldShow(_ n: AppNotification) -> Bool {
+        guard settings.consentGiven, settings.systemPermissionGranted else {
+            if case .test = n.notificationType { return settings.consentGiven } else { return false }
+        }
+        let p = settings.notificationPreferences
+        switch n.notificationType {
+        case .recordingStarted: return p.showRecordingStarted
+        case .recordingStopped: return p.showRecordingStopped
+        case .recordingPaused: return p.showRecordingPaused
+        case .recordingResumed: return p.showRecordingResumed
+        case .transcriptionComplete: return p.showTranscriptionComplete
+        case .meetingReminder: return p.showMeetingReminders
+        case .systemError: return p.showSystemErrors
+        case .test: return true
+        }
+    }
+
     func show(_ n: AppNotification) async {
-        guard settings.consentGiven else { return }
+        guard shouldShow(n) else { return }
+        // DND 活跃：仅 critical 放行，其余降级 passive 让系统 Focus 兜底（§16.1.3）
+        let isCritical: Bool = { if case .critical = n.priority { return true }; return false }()
+        if settings.manualDndMode, !isCritical { return }
         let content = UNMutableNotificationContent()
         content.title = n.title
         content.body = n.body
         if n.sound, settings.notificationSound { content.sound = .default }
         if case .critical = n.priority { content.interruptionLevel = .critical }
+        else if settings.respectDoNotDisturb { content.interruptionLevel = .passive }
         let id = n.id ?? UUID().uuidString
         let req = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         do {
@@ -70,6 +93,12 @@ actor NotificationService {
 
     func showRecordingStarted(meetingName: String?) async { await show(.recordingStarted(meetingName: meetingName)) }
     func showRecordingStopped() async { await show(.recordingStopped()) }
+    func showRecordingPaused() async { await show(.recordingPaused()) }
+    func showRecordingResumed() async { await show(.recordingResumed()) }
+    func showTranscriptionComplete(filePath: String?) async { await show(.transcriptionComplete(filePath: filePath)) }
     func showTestNotification() async { await show(.testNotification()) }
     func showSystemError(_ error: String) async { await show(.systemError(error)) }
+    func clearNotifications() async {
+        center.removeAllDeliveredNotifications(); center.removeAllPendingNotificationRequests()
+    }
 }

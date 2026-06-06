@@ -8,7 +8,11 @@ final class ModelDownloadState {
 
 /// 设置页（主窗口内，分段切换）。替代独立 Settings Scene。
 struct SettingsPage: View {
-    enum Section: String, CaseIterable, Identifiable { case summary = "Summary", transcription = "Transcription", models = "Models"; var id: String { rawValue } }
+    enum Section: String, CaseIterable, Identifiable {
+        case summary = "Summary", transcription = "Transcription", recording = "Recording"
+        case models = "Models", notifications = "Notifications", beta = "Beta", about = "About"
+        var id: String { rawValue }
+    }
     @State private var section: Section = .summary
 
     var body: some View {
@@ -18,7 +22,7 @@ struct SettingsPage: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 420)
+            .frame(maxWidth: 720)
             .padding(16)
             Divider()
             ScrollView {
@@ -26,7 +30,11 @@ struct SettingsPage: View {
                     switch section {
                     case .summary: SummarySettingsTab()
                     case .transcription: TranscriptionSettingsTab()
+                    case .recording: RecordingSettingsTab()
                     case .models: ModelsSettingsTab()
+                    case .notifications: NotificationsSettingsTab()
+                    case .beta: BetaSettingsTab()
+                    case .about: AboutTab()
                     }
                 }
                 .frame(maxWidth: 640)

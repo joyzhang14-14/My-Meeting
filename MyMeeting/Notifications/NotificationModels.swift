@@ -42,6 +42,19 @@ struct AppNotification: Codable, Sendable {
         var n = AppNotification(title: "My Meeting", body: "Recording has been stopped and saved", type: .recordingStopped)
         n.timeout = .seconds(3); return n
     }
+    static func recordingPaused() -> AppNotification {
+        var n = AppNotification(title: "My Meeting", body: "Recording paused", type: .recordingPaused)
+        n.timeout = .seconds(3); return n
+    }
+    static func recordingResumed() -> AppNotification {
+        var n = AppNotification(title: "My Meeting", body: "Recording resumed", type: .recordingResumed)
+        n.timeout = .seconds(3); return n
+    }
+    static func meetingReminder(minutesUntil: UInt64, meetingTitle: String?) -> AppNotification {
+        let t = meetingTitle.map { "「\($0)」" } ?? ""
+        var n = AppNotification(title: "My Meeting", body: "会议\(t) 还有 \(minutesUntil) 分钟开始", type: .meetingReminder(minutesUntil))
+        n.priority = .high; n.timeout = .seconds(10); return n
+    }
     static func transcriptionComplete(filePath: String?) -> AppNotification {
         var n = AppNotification(title: "My Meeting", body: "Transcription complete", type: .transcriptionComplete)
         n.timeout = .seconds(5); return n

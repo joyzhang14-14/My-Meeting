@@ -20,18 +20,20 @@ struct SidebarView: View {
                        selected: !model.showSettings && model.selectedMeetingID == nil) {
                     model.openHome()
                 }
-                Button {
-                    showImporter = true
-                } label: {
-                    Label {
-                        HStack {
-                            Text("Import Audio")
-                            if model.importing { Spacer(); ProgressView().controlSize(.small) }
-                        }
-                    } icon: { Image(systemName: "square.and.arrow.down") }
+                if BetaFeatures.importAndRetranscribe {
+                    Button {
+                        showImporter = true
+                    } label: {
+                        Label {
+                            HStack {
+                                Text("Import Audio")
+                                if model.importing { Spacer(); ProgressView().controlSize(.small) }
+                            }
+                        } icon: { Image(systemName: "square.and.arrow.down") }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.importing)
                 }
-                .buttonStyle(.plain)
-                .disabled(model.importing)
                 navRow(title: "Settings", systemImage: "gearshape.fill", selected: model.showSettings) {
                     model.openSettings()
                 }

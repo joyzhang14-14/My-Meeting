@@ -11,7 +11,8 @@
 - [x] UI-AUDIO-PLAYBACK / UI-DETAIL-EDITABLE-TITLE / UI-DETAIL-EXPORT-COPY / UI-NOTES-TAB / UI-DETAIL-TABS / UI-SUMMARY-REGEN-CANCEL
 - [x] UI-SIDEBAR-RENAME-MENU / UI-SIDEBAR-SEARCH(DATA-FTS-UI)
 - [x] UI-REC-07 权限警告(WARN-01) / UI-REC-04 语言 / UI-REC-01 设备选择   ◻ 余 UI-REC-09 虚拟化/10 去重
-- [ ] SET-01 五Tab / SET-02 摘要provider配置 / MOD-01 模型管理五态 / MOD-03 云端key / PREF-01 / REC-01 / REC-02 崩溃恢复
+- [x] SET-01 五Tab(Summary/Transcription/Recording/Models/Notifications/Beta/About) / MOD-03 云端key / REC-01 / NOTIF-SETTINGS-UI / NOTIF-01 / BETA-01 / ABOUT-01 / ANL-01(基础)
+- [ ] SET-02 摘要provider完整配置 / MOD-01 模型五态 / PREF-01(并入About/Notif) / REC-02 崩溃恢复
 - [ ] BETA-01 / DBIMP-01 / IMP-01 / INFRA-01 ConfigModel
 
 ## Wave 3 · 整块功能
@@ -26,4 +27,4 @@
 - [ ] UI-REC-02/03/05/06/08/11/12/13/14 录音组件
 - [x] UI-SPEAKER-LABEL / MOD-02 Qwen删除 / UPD-01 检查更新   ◻ 余 ABOUT/ANL/IMP-02/INFRA-02/NOTIF-01
 - [ ] T-08 partial/final / T-09 Whisper目录 / SUM-05 Gemini / SUM-07 process缺省 / SUM-09
-- [ ] NOTIF-GATING / NOTIF-SETTINGS-UI /（AUD-LOUDNESS/NOISE 无需动作）
+- [x] NOTIF-GATING 通知门控链+DND /（AUD-LOUDNESS/NOISE 无需动作）
