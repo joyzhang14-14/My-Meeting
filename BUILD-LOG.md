@@ -319,3 +319,8 @@
 - T-03 双路 48k 录音：跨 §5/§6/§7 重构，与「不做未要求重构」冲突，报告建议先确认优先级。
 - ANALYTICS-POSTHOG：需引 PostHog 新依赖（或 URLSession 自报）。
 - SUM-01 完整 MLX：需引 mlx-swift-lm/structured + swift-huggingface/transformers 4 依赖（已有 mlx-swift/qwen 基础）。
+
+### 用户决策（2026-06-05）
+- T-03 双路 48k 录音：**做**（48k 回放更清晰；转录仍 16k）。
+- SUM-01 完整 MLX 本地 AI：**做完整版**（引 mlx-swift-lm/structured + swift-huggingface/transformers，先确认 project.yml 解析编译）。
+- ANALYTICS-POSTHOG：**引 PostHog 包**真接入（默认关闭采集）。
