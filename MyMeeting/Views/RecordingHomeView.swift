@@ -149,6 +149,7 @@ struct RecordingHomeView: View {
                                         .padding(.horizontal, 8).padding(.vertical, 3)
                                         .background((on ? Color.accentColor : Color.secondary).opacity(0.15), in: Capsule())
                                         .foregroundStyle(on ? Color.accentColor : .secondary)
+                                        .contentShape(Capsule())   // 整个 chip 可点，不只文字
                                     }
                                     .buttonStyle(.plain)
                                 }
