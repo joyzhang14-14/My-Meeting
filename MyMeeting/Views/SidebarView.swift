@@ -57,25 +57,7 @@ struct SidebarView: View {
                 if model.meetings.isEmpty {
                     Text("No meetings yet").font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(model.meetings) { m in
-                    Button { model.openMeeting(m.id) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.title).lineLimit(1).foregroundStyle(.primary)
-                            Text(prettyDate(m.createdAt)).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(model.selectedMeetingID == m.id ? Color.accentColor.opacity(0.15) : Color.clear)
-                    .contextMenu {
-                        Button { renameTarget = m; renameText = m.title } label: { Label("Rename", systemImage: "pencil") }
-                        Button {
-                            if let p = m.folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
-                        } label: { Label("Open Folder", systemImage: "folder") }
-                        .disabled(m.folderPath == nil)
-                        Divider()
-                        Button(role: .destructive) { deleteTarget = m } label: { Label("Delete", systemImage: "trash") }
-                    }
-                }
+                ForEach(model.meetings) { m in meetingRow(m) }
             }
         }
         .navigationTitle("My Meeting")
@@ -112,6 +94,27 @@ struct SidebarView: View {
                 deleteTarget = nil
             }
             Button("取消", role: .cancel) { deleteTarget = nil }
+        }
+    }
+
+    @ViewBuilder
+    private func meetingRow(_ m: Meeting) -> some View {
+        Button { model.openMeeting(m.id) } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.title).lineLimit(1).foregroundStyle(.primary)
+                Text(prettyDate(m.createdAt)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(model.selectedMeetingID == m.id ? Color.accentColor.opacity(0.15) : Color.clear)
+        .contextMenu {
+            Button { renameTarget = m; renameText = m.title } label: { Label("Rename", systemImage: "pencil") }
+            Button {
+                if let p = m.folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
+            } label: { Label("Open Folder", systemImage: "folder") }
+            .disabled(m.folderPath == nil)
+            Divider()
+            Button(role: .destructive) { deleteTarget = m } label: { Label("Delete", systemImage: "trash") }
         }
     }
 
