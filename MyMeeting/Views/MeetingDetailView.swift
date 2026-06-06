@@ -439,17 +439,12 @@ struct MarkdownDocument: FileDocument {
 
 /// 摘要分节排序（SummaryContentView + Markdown 导出共用）。
 func orderedSummarySections(_ summary: SummaryResponse) -> [SummarySection] {
-    var out: [SummarySection] = [
-        SummarySection(title: summary.SessionSummary.title.isEmpty ? "Session Summary" : summary.SessionSummary.title, blocks: summary.SessionSummary.blocks),
-        SummarySection(title: "People", blocks: summary.People.blocks),
-        SummarySection(title: summary.KeyItemsDecisions.title, blocks: summary.KeyItemsDecisions.blocks),
-        SummarySection(title: summary.ImmediateActionItems.title, blocks: summary.ImmediateActionItems.blocks),
-        SummarySection(title: summary.CriticalDeadlines.title, blocks: summary.CriticalDeadlines.blocks),
-        SummarySection(title: summary.NextSteps.title, blocks: summary.NextSteps.blocks),
-    ]
-    let known = Set(out.map(\.title))
-    for s in summary.MeetingNotes.sections where !known.contains(s.title) { out.append(s) }
-    return out
+    // 从简：只渲染模板驱动的 MeetingNotes.sections（无 People/Date 等固定分区、无重复）
+    let secs = summary.MeetingNotes.sections.filter { !$0.blocks.isEmpty }
+    if !secs.isEmpty { return secs }
+    // 兜底：模型没按模板填 sections 时，回退到 SessionSummary
+    let s = summary.SessionSummary
+    return s.blocks.isEmpty ? [] : [SummarySection(title: s.title.isEmpty ? "Summary" : s.title, blocks: s.blocks)]
 }
 
 /// SummaryResponse → Markdown（§20.5 规则：分区→##、heading1→###、heading2→####、bullet→-、text→段落）。

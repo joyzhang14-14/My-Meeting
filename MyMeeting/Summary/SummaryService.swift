@@ -38,7 +38,7 @@ actor SummaryService {
     @discardableResult
     func process(meetingID: String, text: String, provider: String, modelName: String,
                  chunkSize: Int = 40000, overlap: Int = 1000,    // SUM-07：存库缺省 40000；实际分块由 SUM-03 决定
-                 customPrompt: String = "", templateId: String = "daily_standup") async throws -> String {
+                 customPrompt: String = "", templateId: String = "standard_meeting") async throws -> String {
         try await SummaryRepository(dbPool: dbPool).createOrResetProcess(meetingID: meetingID)
         try await TranscriptChunkRepository(dbPool: dbPool).saveTranscriptData(
             meetingID: meetingID, text: text, model: provider, modelName: modelName,
@@ -188,29 +188,30 @@ actor SummaryService {
 
     private func buildPrompt(chunk: String, customPrompt: String) -> String {
         """
-        You are given a chunk of a meeting transcript. Extract information into the EXACT JSON structure below. \
+        You are given a meeting transcript. Write a concise, well-structured summary. \
         Output ONLY raw JSON — no prose, no explanation, no markdown code fences.
 
-        Use exactly these top-level keys:
+        Use exactly this JSON structure:
         {
           "MeetingName": "short meeting title",
-          "People": {"title": "People", "blocks": [{"id": "1", "type": "bullet", "content": "Name (Role, Details)", "color": ""}]},
+          "People": {"title": "People", "blocks": []},
           "SessionSummary": {"title": "Session Summary", "blocks": []},
           "CriticalDeadlines": {"title": "Critical Deadlines", "blocks": []},
           "KeyItemsDecisions": {"title": "Key Items & Decisions", "blocks": []},
           "ImmediateActionItems": {"title": "Immediate Action Items", "blocks": []},
           "NextSteps": {"title": "Next Steps", "blocks": []},
-          "MeetingNotes": {"meeting_name": "same as MeetingName", "sections": [{"title": "Section title", "blocks": []}]}
+          "MeetingNotes": {"meeting_name": "same as MeetingName", "sections": [{"title": "Section title", "blocks": [{"id": "1", "type": "bullet", "content": "...", "color": ""}]}]}
         }
-        Each block is {"id": string, "type": one of "text"|"bullet"|"heading1"|"heading2", "content": string, "color": "" or "gray"}.
-        If a category has no content, give it an empty "blocks" list. People should always be filled in.
+        Each block is {"id": string, "type": "text"|"bullet"|"heading2", "content": string, "color": "" or "gray"}.
+        Put ALL summary content into "MeetingNotes.sections" only, organized per the template in the additional context. \
+        Leave every other key's "blocks" as an empty list []. Do NOT invent a list of people/attendees or a date.
 
         Transcript:
         ---
         \(chunk)
         ---
 
-        Capture all action items. The transcript may contain typos; correct them when needed. Context matters.
+        The transcript may contain typos; correct them when needed. Be concise.
 
         Additional context:
         ---
