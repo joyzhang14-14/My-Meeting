@@ -37,8 +37,8 @@ actor SummaryService {
     /// 触发摘要（后台 Task），返回 meetingID 作 process 标识。
     @discardableResult
     func process(meetingID: String, text: String, provider: String, modelName: String,
-                 chunkSize: Int = 5000, overlap: Int = 1000,
-                 customPrompt: String = "Generate a summary of the meeting transcript.") async throws -> String {
+                 chunkSize: Int = 40000, overlap: Int = 1000,    // SUM-07：存库缺省 40000；实际分块由 SUM-03 决定
+                 customPrompt: String = "") async throws -> String {
         try await SummaryRepository(dbPool: dbPool).createOrResetProcess(meetingID: meetingID)
         try await TranscriptChunkRepository(dbPool: dbPool).saveTranscriptData(
             meetingID: meetingID, text: text, model: provider, modelName: modelName,
@@ -116,18 +116,38 @@ actor SummaryService {
             let ln = modelName.lowercased()
             if ln.hasPrefix("phi4") || ln.hasPrefix("llama") { cs = 10000; ov = 1000 } else { cs = 30000; ov = 1000 }
         }
-        guard let provider = registry.provider(for: kind) else {
+        // provider 解析（SUM-06：custom-openai 从 config 装配）
+        var effModel = modelName
+        let provider: SummaryProvider
+        if kind == .customOpenAI {
+            guard let cfg = try? await SettingsRepository(dbPool: dbPool).getCustomOpenAIConfig(),
+                  !cfg.endpoint.isEmpty, let url = URL(string: cfg.endpoint) else {
+                throw SummaryServiceError.unsupportedProvider("Custom OpenAI 端点未配置（设置→摘要）")
+            }
+            if !cfg.apiKey.isEmpty { _ = Keychain.set(cfg.apiKey, account: "custom-openai") }
+            if !cfg.model.isEmpty { effModel = cfg.model }
+            provider = OpenAICompatibleProvider(displayName: "Custom", baseURL: url,
+                                                keychainAccount: "custom-openai", kind: .customOpenAI)
+        } else if let p = registry.provider(for: kind) {
+            provider = p
+        } else {
             throw SummaryServiceError.unsupportedProvider("Provider not available: \(model)")
         }
 
-        let chunks = chunkText(text, chunkSize: cs, overlap: ov)
+        // SUM-03：仅本地受限上下文（ollama/builtin）才多块；云端 provider 一律单遍（§13.4）
+        let chunks: [String]
+        if kind == .ollama || kind == .builtinAI {
+            chunks = chunkText(text, chunkSize: cs, overlap: ov)
+        } else {
+            chunks = [text]
+        }
         var allJSON: [String] = []
         let schema = JSONSchema.forSummaryResponse()
         for c in chunks {
             do {
                 let messages = [ChatMessage(role: kind == .ollama ? .system : .user,
                                             content: buildPrompt(chunk: c, customPrompt: customPrompt))]
-                let resp = try await provider.generateNotes(model: modelName, messages: messages, schema: schema)
+                let resp = try await provider.generateNotes(model: effModel, messages: messages, schema: schema)
                 if let d = try? JSONEncoder().encode(resp), let s = String(data: d, encoding: .utf8) { allJSON.append(s) }
             } catch {
                 log.error("chunk failed: \(error.localizedDescription, privacy: .public)")

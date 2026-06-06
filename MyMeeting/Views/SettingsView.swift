@@ -43,9 +43,10 @@ struct SummarySettingsTab: View {
     @State private var provider = "claude"
     @State private var modelName = "claude-sonnet-4-6"
     @State private var apiKey = ""
+    @State private var endpoint = ""
     @State private var saved = false
 
-    private let providers = ["claude", "openai", "groq", "openrouter", "ollama", "gemini", "builtin-ai"]
+    private let providers = ["claude", "openai", "groq", "openrouter", "ollama", "gemini", "custom-openai", "builtin-ai"]
 
     var body: some View {
         Form {
@@ -58,6 +59,9 @@ struct SummarySettingsTab: View {
                 if provider == "builtin-ai" {
                     Text("本地内置 AI（MLX）尚在开发中，暂不可用。请先选择云端（Claude/OpenAI/Groq/OpenRouter/Gemini）或本地 Ollama。")
                         .font(.caption).foregroundStyle(.orange)
+                }
+                if provider == "custom-openai" {
+                    TextField("Endpoint (OpenAI-compatible, e.g. https://host/v1)", text: $endpoint)
                 }
                 TextField("Model", text: $modelName)
                 if provider != "ollama" && provider != "builtin-ai" {
@@ -75,19 +79,25 @@ struct SummarySettingsTab: View {
     }
 
     private func load() async {
-        if let cfg = try? await SettingsRepository(dbPool: model.dbPool).getModelConfig() {
-            provider = cfg.provider; modelName = cfg.model
-        }
-        let k = try? await SettingsRepository(dbPool: model.dbPool).getApiKey(provider: provider)
+        let repo = SettingsRepository(dbPool: model.dbPool)
+        if let cfg = try? await repo.getModelConfig() { provider = cfg.provider; modelName = cfg.model }
+        let k = try? await repo.getApiKey(provider: provider)
         apiKey = (k ?? nil) ?? ""
+        if provider == "custom-openai", let c = try? await repo.getCustomOpenAIConfig() {
+            endpoint = c.endpoint; apiKey = c.apiKey; if !c.model.isEmpty { modelName = c.model }
+        }
     }
 
     private func save() {
-        let p = provider, m = modelName, k = apiKey
+        let p = provider, m = modelName, k = apiKey, ep = endpoint
         Task {
             let repo = SettingsRepository(dbPool: model.dbPool)
             try? await repo.saveModelConfig(provider: p, model: m, whisperModel: "large-v3", ollamaEndpoint: nil)
-            if p != "ollama", !k.isEmpty { try? await repo.saveApiKey(provider: p, apiKey: k) }
+            if p == "custom-openai" {
+                try? await repo.saveCustomOpenAIConfig(CustomOpenAIConfig(endpoint: ep, apiKey: k, model: m, maxTokens: nil, temperature: nil, topP: nil))
+            } else if p != "ollama", !k.isEmpty {
+                try? await repo.saveApiKey(provider: p, apiKey: k)
+            }
             saved = true
         }
     }
