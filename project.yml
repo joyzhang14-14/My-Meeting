@@ -29,6 +29,8 @@ packages:
   qwen3-asr-swift:
     url: https://github.com/ivan-digital/qwen3-asr-swift.git
     exactVersion: 0.0.19
+  # mlx-swift-examples（MLXLLM/MLXLMCommon）与 qwen3-asr-swift 在 swift-transformers 上硬冲突
+  # （examples 要 <1.1，qwen 要 1.3.x），不可共存 → SUM-01 完整 MLX 暂以止血保留，待用户取舍。
 
 targets:
   MyMeeting:
