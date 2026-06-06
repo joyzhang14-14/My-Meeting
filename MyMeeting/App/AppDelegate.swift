@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         log.info("MyMeeting did finish launching")
+        IconCustomizer.applySavedIcon()                                  // 自定义图标
+        Task.detached(priority: .utility) { RetentionCleaner.run() }     // 旧录音保留期清理
         // 1. 建 GRDB 库：在 AppModel.init 阻塞完成（§3）
         // 2. 请求通知授权（异步）—— §16 接入
         // 3. 预热转录引擎（异步，不阻塞窗口）：RootView.task → AppModel.bootstrap()
@@ -24,5 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         log.info("cleanup complete")
+    }
+
+    /// 关闭主窗口不退出 app —— 留后台/菜单栏待命，点 Dock 图标或菜单栏「Open Main Window」重开。
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
     }
 }

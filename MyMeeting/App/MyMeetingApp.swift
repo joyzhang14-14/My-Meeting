@@ -5,6 +5,7 @@ import SwiftUI
 struct MyMeetingApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
+    @State private var configStore = ConfigStore.shared
 
     var body: some Scene {
         // ① 主窗口
@@ -22,8 +23,10 @@ struct MyMeetingApp: App {
             }
         }
 
-        // ② 菜单栏控制（替代 tray）。设置等都在主窗口内。
-        MenuBarExtra("My Meeting", systemImage: "waveform") {
+        // ② 菜单栏控制（替代 tray）。可由设置开关显隐（isInserted 绑定 config）。
+        MenuBarExtra("My Meeting", systemImage: "waveform", isInserted: Binding(
+            get: { configStore.config.general.showInMenuBar },
+            set: { newValue in configStore.update { $0.general.showInMenuBar = newValue } })) {
             MenuBarContent().environment(model)
         }
         .menuBarExtraStyle(.window)

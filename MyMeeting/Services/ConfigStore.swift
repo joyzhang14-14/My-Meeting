@@ -14,6 +14,7 @@ struct Config: Codable, Sendable, Equatable {
     var summary = Summary()
     var audio = Audio()
     var beta = Beta()
+    var general = General()
 
     init() {}
     init(from d: Decoder) throws {
@@ -23,6 +24,21 @@ struct Config: Codable, Sendable, Equatable {
         summary = try c.decodeIfPresent(Summary.self, forKey: .summary) ?? def.summary
         audio = try c.decodeIfPresent(Audio.self, forKey: .audio) ?? def.audio
         beta = try c.decodeIfPresent(Beta.self, forKey: .beta) ?? def.beta
+        general = try c.decodeIfPresent(General.self, forKey: .general) ?? def.general
+    }
+
+    /// 通用：菜单栏显示 / 旧录音保留期 / 自定义图标。
+    struct General: Codable, Sendable, Equatable {
+        var showInMenuBar = true
+        var retentionDays = 0          // 0 = 永不删
+        var customIconPath = ""
+        init() {}
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self); let def = Self()
+            showInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? def.showInMenuBar
+            retentionDays = try c.decodeIfPresent(Int.self, forKey: .retentionDays) ?? def.retentionDays
+            customIconPath = try c.decodeIfPresent(String.self, forKey: .customIconPath) ?? def.customIconPath
+        }
     }
 
     /// 首启引导。

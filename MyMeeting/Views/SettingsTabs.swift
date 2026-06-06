@@ -71,6 +71,9 @@ struct GeneralSettingsTab: View {
     @State private var testMsg: String?
     @State private var importBeta = BetaFeatures.importAndRetranscribe
     @State private var analytics = UserDefaults.standard.bool(forKey: "analyticsEnabled")
+    @State private var showMenuBar = ConfigStore.snapshot.general.showInMenuBar
+    @State private var retentionDays = ConfigStore.snapshot.general.retentionDays
+    @State private var hasCustomIcon = !ConfigStore.snapshot.general.customIconPath.isEmpty
 
     private var version: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
@@ -97,6 +100,29 @@ struct GeneralSettingsTab: View {
                         }
                     }
                     if let testMsg { Text(testMsg).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+
+            SwiftUI.Section("General") {
+                Toggle("Show menu bar icon", isOn: Binding(
+                    get: { showMenuBar },
+                    set: { v in showMenuBar = v; ConfigStore.shared.update { $0.general.showInMenuBar = v } }))
+                Picker("Auto-delete recordings older than", selection: Binding(
+                    get: { retentionDays },
+                    set: { v in retentionDays = v; ConfigStore.shared.update { $0.general.retentionDays = v } })) {
+                    Text("Never").tag(0)
+                    Text("30 days").tag(30)
+                    Text("90 days").tag(90)
+                    Text("180 days").tag(180)
+                    Text("1 year").tag(365)
+                }
+                HStack {
+                    Text("App icon")
+                    Spacer()
+                    Button(hasCustomIcon ? "Change…" : "Customize…") {
+                        if IconCustomizer.pickAndApply() { hasCustomIcon = true }
+                    }
+                    if hasCustomIcon { Button("Reset") { IconCustomizer.reset(); hasCustomIcon = false } }
                 }
             }
 
