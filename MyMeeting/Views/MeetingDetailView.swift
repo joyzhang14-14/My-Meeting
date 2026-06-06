@@ -1,104 +1,236 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
-/// 会议详情：转写 + AI 摘要（结构化块渲染）。
+/// 会议详情：标题可编辑 + 转写/摘要/笔记分页 + 音频回放 + 复制/导出。
 struct MeetingDetailView: View {
     @Environment(AppModel.self) private var model
     let meetingID: String
+
+    enum Tab: String, CaseIterable, Identifiable { case transcript = "Transcript", summary = "Summary", notes = "Notes"; var id: String { rawValue } }
+    @State private var tab: Tab = .transcript
+
     @State private var details: MeetingDetails?
     @State private var summary: SummaryResponse?
     @State private var summaryError: String?
     @State private var generating = false
-    @State private var pollTask: Task<Void, Never>?
     @State private var showDeleteConfirm = false
     @State private var folderPath: String?
 
+    // 标题编辑
+    @State private var editingTitle = false
+    @State private var titleDraft = ""
+    // 笔记
+    @State private var notesDraft = ""
+    @State private var notesLoaded = false
+    @State private var notesSaved = false
+    // 导出
+    @State private var showExporter = false
+    // 回放
+    @State private var player = AudioPlayerModel()
+
     var body: some View {
         Group {
-            if let d = details {
-                content(d)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            if let d = details { content(d) }
+            else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .task(id: meetingID) { await load() }
         .navigationTitle(details?.title ?? "Meeting")
         .toolbar {
             ToolbarItem {
-                Button {
-                    Task { await generate() }
-                } label: {
-                    if generating { ProgressView().controlSize(.small) }
-                    else { Label("Generate Summary", systemImage: "sparkles") }
-                }
-                .disabled(generating || (details?.transcripts.isEmpty ?? true))
+                Button { if let p = folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) } }
+                    label: { Label("Open Folder", systemImage: "folder") }
+                    .disabled(folderPath == nil)
             }
             ToolbarItem {
-                Button {
-                    if let p = folderPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
-                } label: {
-                    Label("Open Folder", systemImage: "folder")
-                }
-                .disabled(folderPath == nil)
-                .help(folderPath == nil ? "无录音文件夹（导入会议）" : "打开录音文件夹")
-            }
-            ToolbarItem {
-                Button(role: .destructive) { showDeleteConfirm = true } label: {
-                    Label("Delete", systemImage: "trash")
-                }
+                Button(role: .destructive) { showDeleteConfirm = true } label: { Label("Delete", systemImage: "trash") }
             }
         }
         .confirmationDialog("删除这场会议？此操作不可撤销。", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("删除", role: .destructive) { Task { await model.deleteMeeting(meetingID) } }
             Button("取消", role: .cancel) {}
         }
+        .fileExporter(isPresented: $showExporter,
+                      document: MarkdownDocument(text: summary.map(summaryMarkdown) ?? ""),
+                      contentType: .plainText, defaultFilename: (details?.title ?? "summary")) { _ in }
     }
+
+    // MARK: - 主体
 
     @ViewBuilder
     private func content(_ d: MeetingDetails) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(d.title).font(.largeTitle.bold())
-                    Text(prettyDate(d.createdAt)).font(.subheadline).foregroundStyle(.secondary)
-                }
-
-                // 摘要
-                if generating {
-                    HStack { ProgressView().controlSize(.small); Text("Generating summary…").foregroundStyle(.secondary) }.card()
-                } else if let s = summary {
-                    SummaryContentView(summary: s)
-                } else if let e = summaryError {
-                    InlineBanner(kind: .error, text: e)
-                } else {
-                    InlineBanner(kind: .info, text: "No summary yet. Click \"Generate Summary\".",
-                                 action: ("Generate", { Task { await generate() } }))
-                }
-
-                // 转写
-                Text("Transcript · \(d.transcripts.count)").font(.title3.bold())
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(d.transcripts, id: \.id) { t in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text(formatTimestamp(t.audioStartTime ?? 0))
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                .frame(width: 64, alignment: .leading)
-                            Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                }.card()
+        VStack(alignment: .leading, spacing: 12) {
+            header(d)
+            if player.loaded { playerBar }
+            Picker("", selection: $tab) {
+                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
             }
-            .padding(20)
-            .frame(maxWidth: 820, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420)
+            Divider()
+            switch tab {
+            case .transcript: transcriptTab(d)
+            case .summary: summaryTab(d)
+            case .notes: notesTab
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: 880, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func header(_ d: MeetingDetails) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if editingTitle {
+                HStack {
+                    TextField("标题", text: $titleDraft).textFieldStyle(.roundedBorder).font(.title2)
+                        .onSubmit { commitTitle() }
+                    Button("保存") { commitTitle() }.disabled(titleDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("取消") { editingTitle = false }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Text(d.title).font(.largeTitle.bold())
+                    Button { titleDraft = d.title; editingTitle = true } label: { Image(systemName: "pencil") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }
+            Text(prettyDate(d.createdAt)).font(.subheadline).foregroundStyle(.secondary)
         }
     }
+
+    private var playerBar: some View {
+        HStack(spacing: 12) {
+            Button { player.togglePlay() } label: {
+                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.title)
+            }.buttonStyle(.plain)
+            Text(formatTimestamp(player.currentTime)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }), in: 0...max(1, player.duration))
+            Text(formatTimestamp(player.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }.card(10)
+    }
+
+    // MARK: - 转写 tab
+
+    @ViewBuilder
+    private func transcriptTab(_ d: MeetingDetails) -> some View {
+        if d.transcripts.isEmpty {
+            ContentUnavailableView("No transcript", systemImage: "text.bubble")
+        } else {
+            HStack {
+                Text("\(d.transcripts.count) segments").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { copyTranscript(d) } label: { Label("Copy Transcript", systemImage: "doc.on.doc") }
+                    .controlSize(.small)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(d.transcripts, id: \.id) { t in
+                        Button { if player.loaded { player.seek(to: t.audioStartTime ?? 0) } } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Text(formatTimestamp(t.audioStartTime ?? 0))
+                                    .font(.caption.monospacedDigit()).foregroundStyle(player.loaded ? Color.accentColor : .secondary)
+                                    .frame(width: 64, alignment: .leading)
+                                Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - 摘要 tab
+
+    @ViewBuilder
+    private func summaryTab(_ d: MeetingDetails) -> some View {
+        HStack {
+            if generating {
+                Button(role: .destructive) { Task { await model.summary.cancel(meetingID: meetingID); generating = false } }
+                    label: { Label("Stop", systemImage: "stop.circle") }
+                ProgressView().controlSize(.small)
+                Text("Generating…").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button { Task { await generate() } } label: {
+                    Label(summary == nil ? "Generate Summary" : "Regenerate", systemImage: "sparkles")
+                }.disabled(d.transcripts.isEmpty)
+                if summary != nil {
+                    Button { copySummary() } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    Button { showExporter = true } label: { Label("Export .md", systemImage: "square.and.arrow.up") }
+                }
+            }
+            Spacer()
+        }
+        ScrollView {
+            if let s = summary { SummaryContentView(summary: s) }
+            else if let e = summaryError { InlineBanner(kind: .error, text: e) }
+            else if !generating { InlineBanner(kind: .info, text: "No summary yet.") }
+        }
+    }
+
+    // MARK: - 笔记 tab
+
+    private var notesTab: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Markdown notes").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Save") { saveNotes() }.buttonStyle(.borderedProminent).controlSize(.small)
+                if notesSaved { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+            }
+            TextEditor(text: $notesDraft)
+                .font(.body.monospaced())
+                .frame(minHeight: 300)
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                .onChange(of: notesDraft) { _, _ in notesSaved = false }
+        }
+    }
+
+    // MARK: - 数据
 
     private func load() async {
         details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
         folderPath = (try? await MeetingRepository(dbPool: model.dbPool).getMeetingMetadata(id: meetingID))??.folderPath
+        if let p = folderPath { player.load(URL(fileURLWithPath: p).appendingPathComponent("audio.caf")) }
         await loadSummary()
+        await loadNotes()
+    }
+
+    private func loadNotes() async {
+        if let note = try? await MeetingNoteRepository(dbPool: model.dbPool).getNote(meetingID: meetingID) {
+            notesDraft = note.notesMarkdown ?? ""
+        }
+        notesLoaded = true
+    }
+
+    private func saveNotes() {
+        let md = notesDraft
+        Task {
+            try? await MeetingNoteRepository(dbPool: model.dbPool).saveNote(meetingID: meetingID, markdown: md, json: nil)
+            notesSaved = true
+        }
+    }
+
+    private func commitTitle() {
+        let t = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        editingTitle = false
+        Task {
+            await model.renameMeeting(meetingID, to: t)
+            details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
+        }
+    }
+
+    private func copyTranscript(_ d: MeetingDetails) {
+        let text = d.transcripts.map { "[\(formatTimestamp($0.audioStartTime ?? 0))] \($0.text)" }.joined(separator: "\n")
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func copySummary() {
+        guard let s = summary else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(summaryMarkdown(s), forType: .string)
     }
 
     private func loadSummary() async {
@@ -114,16 +246,16 @@ struct MeetingDetailView: View {
         guard let d = details, !d.transcripts.isEmpty else { return }
         generating = true
         summaryError = nil
+        tab = .summary
         let text = d.transcripts.map(\.text).joined(separator: "\n")
         await model.generateSummary(meetingID: meetingID, transcriptText: text)
-        // 轮询直到完成
         for _ in 0..<180 {
+            if !generating { break }   // Stop 被按
             try? await Task.sleep(for: .seconds(1))
             if let proc = try? await SummaryRepository(dbPool: model.dbPool).getSummaryData(meetingID: meetingID) {
                 let s = proc.status.lowercased()
                 if s == "completed" || s == "failed" || s == "cancelled" {
                     await loadSummary()
-                    details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
                     break
                 }
             }
@@ -136,6 +268,52 @@ struct MeetingDetailView: View {
     }
 }
 
+/// 简单 Markdown 文本文档（.fileExporter 用）。
+struct MarkdownDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    var text: String
+    init(text: String) { self.text = text }
+    init(configuration: ReadConfiguration) throws {
+        text = String(data: configuration.file.regularFileContents ?? Data(), encoding: .utf8) ?? ""
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+/// 摘要分节排序（SummaryContentView + Markdown 导出共用）。
+func orderedSummarySections(_ summary: SummaryResponse) -> [SummarySection] {
+    var out: [SummarySection] = [
+        SummarySection(title: summary.SessionSummary.title.isEmpty ? "Session Summary" : summary.SessionSummary.title, blocks: summary.SessionSummary.blocks),
+        SummarySection(title: "People", blocks: summary.People.blocks),
+        SummarySection(title: summary.KeyItemsDecisions.title, blocks: summary.KeyItemsDecisions.blocks),
+        SummarySection(title: summary.ImmediateActionItems.title, blocks: summary.ImmediateActionItems.blocks),
+        SummarySection(title: summary.CriticalDeadlines.title, blocks: summary.CriticalDeadlines.blocks),
+        SummarySection(title: summary.NextSteps.title, blocks: summary.NextSteps.blocks),
+    ]
+    let known = Set(out.map(\.title))
+    for s in summary.MeetingNotes.sections where !known.contains(s.title) { out.append(s) }
+    return out
+}
+
+/// SummaryResponse → Markdown（§20.5 规则：分区→##、heading1→###、heading2→####、bullet→-、text→段落）。
+func summaryMarkdown(_ summary: SummaryResponse) -> String {
+    var lines: [String] = []
+    for sec in orderedSummarySections(summary) where !sec.blocks.isEmpty {
+        lines.append("## \(sec.title)")
+        for b in sec.blocks {
+            switch b.type {
+            case .heading1: lines.append("### \(b.content)")
+            case .heading2: lines.append("#### \(b.content)")
+            case .bullet: lines.append("- \(b.content)")
+            case .text: lines.append(b.content)
+            }
+        }
+        lines.append("")
+    }
+    return lines.joined(separator: "\n")
+}
+
 /// 结构化摘要渲染（SummaryResponse → 分节 + blocks）。
 struct SummaryContentView: View {
     let summary: SummaryResponse
@@ -143,34 +321,17 @@ struct SummaryContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("AI Summary", systemImage: "sparkles").font(.title3.bold()).foregroundStyle(Color.accentColor)
-            ForEach(orderedSections(), id: \.title) { sec in
+            ForEach(orderedSummarySections(summary), id: \.title) { sec in
                 if !sec.blocks.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(sec.title).font(.headline)
-                        ForEach(Array(sec.blocks.enumerated()), id: \.offset) { _, b in
-                            blockView(b)
-                        }
+                        ForEach(Array(sec.blocks.enumerated()), id: \.offset) { _, b in blockView(b) }
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(16)
-    }
-
-    private func orderedSections() -> [SummarySection] {
-        var out: [SummarySection] = [
-            SummarySection(title: summary.SessionSummary.title.isEmpty ? "Session Summary" : summary.SessionSummary.title, blocks: summary.SessionSummary.blocks),
-            SummarySection(title: "People", blocks: summary.People.blocks),
-            SummarySection(title: summary.KeyItemsDecisions.title, blocks: summary.KeyItemsDecisions.blocks),
-            SummarySection(title: summary.ImmediateActionItems.title, blocks: summary.ImmediateActionItems.blocks),
-            SummarySection(title: summary.CriticalDeadlines.title, blocks: summary.CriticalDeadlines.blocks),
-            SummarySection(title: summary.NextSteps.title, blocks: summary.NextSteps.blocks),
-        ]
-        // 追加 MeetingNotes.sections 中不与上面重名的
-        let known = Set(out.map(\.title))
-        for s in summary.MeetingNotes.sections where !known.contains(s.title) { out.append(s) }
-        return out
     }
 
     @ViewBuilder
