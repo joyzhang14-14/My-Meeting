@@ -1,7 +1,7 @@
 import Foundation
 
 /// 一段连续语音 + 音色向量 + 局部说话人标签。移植自 My-Portrait。
-struct SpeechSegment {
+struct SpeakerSpeechSegment {
     var start: Double
     var end: Double
     var samples: [Float]
@@ -56,7 +56,7 @@ enum SpeakerSegmenter {
     static func segments(samples: [Float], sampleRate: Int,
                          segmentation: SpeakerSegmentationModel,
                          embedding: SpeakerEmbeddingExtractor,
-                         manager: EmbeddingManager) -> [SpeechSegment] {
+                         manager: EmbeddingManager) -> [SpeakerSpeechSegment] {
         guard !samples.isEmpty else { return [] }
         let windowSize = sampleRate * 10
         var padded = samples
@@ -66,8 +66,8 @@ enum SpeakerSegmenter {
         var offset = frameStart
         var startOffset = 0.0
         var isSpeeching = false
-        var current: SpeechSegment?
-        var result: [SpeechSegment] = []
+        var current: SpeakerSpeechSegment?
+        var result: [SpeakerSpeechSegment] = []
         var pos = 0
         while pos < padded.count {
             let end = min(pos + windowSize, padded.count)
@@ -108,7 +108,7 @@ enum SpeakerSegmenter {
 
     private static func makeSegment(startOffset: Double, offset: Int, sampleRate: Int,
                                     samples: [Float], padded: [Float],
-                                    embedding: SpeakerEmbeddingExtractor, manager: EmbeddingManager) -> SpeechSegment? {
+                                    embedding: SpeakerEmbeddingExtractor, manager: EmbeddingManager) -> SpeakerSpeechSegment? {
         let start = startOffset / Double(sampleRate)
         let end = Double(offset) / Double(sampleRate)
         let floorIdx = samples.count > minSegmentSamples ? samples.count - minSegmentSamples : 0
@@ -124,6 +124,6 @@ enum SpeakerSegmenter {
         } else { segmentSamples = Array(padded[startIdx..<endIdx]) }
         guard let emb = embedding.embed(segmentSamples) else { return nil }
         let speaker = manager.searchSpeaker(embedding: emb, threshold: clusterThreshold)
-        return SpeechSegment(start: start, end: end, samples: segmentSamples, localSpeaker: speaker, embedding: emb)
+        return SpeakerSpeechSegment(start: start, end: end, samples: segmentSamples, localSpeaker: speaker, embedding: emb)
     }
 }
