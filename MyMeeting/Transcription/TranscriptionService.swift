@@ -66,6 +66,27 @@ final class TranscriptionService {
 
     func currentProviderName() async -> String { await currentProvider() }
 
+    /// 当前是否云端流式 provider（§12）。
+    func isStreamingProvider() async -> Bool {
+        ["elevenlabs", "assemblyai", "deepgram"].contains(await currentProvider())
+    }
+
+    /// 构造云端流式引擎 + 配置（key 取自 Keychain）。非流式返回 nil。
+    func makeStreamingEngine(language: String?) async -> (engine: any StreamingTranscriptionEngine, config: StreamingConfig)? {
+        let p = await currentProvider()
+        guard ["elevenlabs", "assemblyai", "deepgram"].contains(p) else { return nil }
+        var key: String? = nil
+        if let dbPool { key = (try? await SettingsRepository(dbPool: dbPool).getTranscriptApiKey(provider: p)) ?? nil }
+        let engine: any StreamingTranscriptionEngine
+        switch p {
+        case "deepgram": engine = DeepgramStreamingEngine()
+        case "assemblyai": engine = AssemblyAIStreamingEngine()
+        default: engine = ElevenLabsStreamingEngine()
+        }
+        let lang = (language == "auto" || language == "auto-translate") ? nil : language
+        return (engine, StreamingConfig(apiKey: key ?? "", language: lang))
+    }
+
     private func currentProvider() async -> String {
         guard let dbPool else { return "parakeet" }
         let cfg = try? await SettingsRepository(dbPool: dbPool).getTranscriptConfig()

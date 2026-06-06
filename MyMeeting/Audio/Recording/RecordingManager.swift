@@ -22,6 +22,8 @@ actor RecordingManager {
     private var activeEngine: (any TranscriptionEngine)?
     private var activeLanguage: String?
     private var activeTask: TranscriptionTask = .transcribe
+    private var streamingEngine: (any StreamingTranscriptionEngine)?   // §12 云端流式
+    private var streamConsumeTask: Task<Void, Never>?
 
     init(stateModel: RecordingStateModel, transcription: TranscriptionService) {
         self.stateModel = stateModel
@@ -35,7 +37,14 @@ actor RecordingManager {
         guard await !state.isRecording else { throw AudioError.configurationError }
         activeLanguage = language
         activeTask = task
-        activeEngine = try await transcription.resolveEngine()
+        // 云端流式 vs 本地批量分流（§12）
+        if let (eng, cfg) = await transcription.makeStreamingEngine(language: language) {
+            try await eng.connect(config: cfg)
+            streamingEngine = eng
+            startStreamConsume(eng)
+        } else {
+            activeEngine = try await transcription.resolveEngine()
+        }
 
         let prefs = RecordingPreferences.load()
         let deviceService = AudioDeviceService()
@@ -117,8 +126,13 @@ actor RecordingManager {
         transcriptionTask?.cancel(); transcriptionTask = nil
         elapsedTask?.cancel(); elapsedTask = nil
 
+        if let se = streamingEngine { await se.finish() }
+        streamConsumeTask?.cancel(); streamConsumeTask = nil
+        streamingEngine = nil
         await transcription.unloadCurrent()
         activeEngine = nil
+        let m = stateModel
+        await MainActor.run { m?.activePartial = nil }
 
         let folder = await saver.getMeetingFolder()
         let name = await saver.getMeetingName()
@@ -197,7 +211,42 @@ actor RecordingManager {
         }
     }
 
+    /// 消费云端流式 segments：partial 仅更新 UI 活跃段；final 落库 + 进 liveSegments（§12.6/T-08）。
+    private func startStreamConsume(_ engine: any StreamingTranscriptionEngine) {
+        let model = stateModel
+        streamConsumeTask = Task { [weak self] in
+            for await seg in engine.segments {
+                guard let self else { break }
+                if seg.kind == .partial {
+                    await MainActor.run { model?.activePartial = seg.text }
+                    continue
+                }
+                await MainActor.run { model?.activePartial = nil }
+                await self.appendFinalStreamSegment(seg)
+            }
+        }
+    }
+
+    private func appendFinalStreamSegment(_ seg: StreamSegment) async {
+        seqCounter += 1
+        let saved = SavedTranscriptSegment(
+            id: UUID().uuidString, text: seg.text, audioStartTime: seg.audioStartTime,
+            audioEndTime: seg.audioEndTime, duration: max(0, seg.audioEndTime - seg.audioStartTime),
+            displayTime: "[\(Self.mmss(seg.audioStartTime))]", confidence: Float(seg.confidence ?? 0), sequenceID: seqCounter)
+        await saver.addTranscriptSegment(saved)
+        let ui = TranscriptSegment(text: seg.text, audioStartTime: seg.audioStartTime,
+                                   audioEndTime: seg.audioEndTime, duration: max(0, seg.audioEndTime - seg.audioStartTime),
+                                   speaker: seg.speaker ?? "mic", confidence: seg.confidence.map(Float.init))
+        let model = stateModel
+        await MainActor.run { model?.liveSegments.append(ui) }
+    }
+
     private func handleTranscription(_ chunk: AudioChunk) async {
+        // 云端流式：推 PCM16，结果经 segments 流回（startStreamConsume）
+        if let se = streamingEngine {
+            await se.push(pcm16: pcm16Data(from: chunk.samples))
+            return
+        }
         guard let engine = activeEngine else { return }
         let segs = (try? await engine.transcribe(chunk.samples, language: activeLanguage, task: activeTask)) ?? []
         for seg in segs {

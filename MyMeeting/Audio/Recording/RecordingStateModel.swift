@@ -20,6 +20,8 @@ final class RecordingStateModel {
     var transcriptionStatus = TranscriptionStatus()
     /// 实时 transcript 段（录音中追加，UI 显示）。
     var liveSegments: [TranscriptSegment] = []
+    /// 云端流式中间结果（partial，非落库，被后续整体替换）。§12/T-08。
+    var activePartial: String?
 
     var isRecording: Bool { phase != .idle }
     var isPaused: Bool { phase == .paused }
