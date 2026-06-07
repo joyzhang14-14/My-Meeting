@@ -279,6 +279,9 @@ struct ModelsSettingsTab: View {
         disabledProviders = Set(ConfigStore.snapshot.summary.disabledProviders)
         disabledModels = Set(ConfigStore.snapshot.summary.disabledModels)
         connectedProviders = await ConnectionsSettingsTab.computeConnected(dbPool: model.dbPool)
+        for c in ConnectionsSettingsTab.summary where connectedProviders[c.id] == true {
+            await loadProviderModels(c.id)   // 预载已连接 provider 的模型，展开即有
+        }
     }
 
     private func download(_ name: String, kind: Kind) {
