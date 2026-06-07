@@ -11,7 +11,7 @@ struct SidebarView: View {
     var body: some View {
         List {
             Section {
-                navRow(title: "New Recording", systemImage: "mic.circle.fill",
+                navRow(title: "Templates", systemImage: "rectangle.stack.fill",
                        selected: !model.showSettings && model.selectedMeetingID == nil) {
                     model.openHome()
                 }

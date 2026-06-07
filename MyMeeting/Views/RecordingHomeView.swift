@@ -20,7 +20,7 @@ struct RecordingHomeView: View {
         let rs = model.recordingState
         Group {
             if rs.phase == .idle && rs.liveSegments.isEmpty {
-                idleHero
+                TemplatesPage()   // 空闲时主页=模板（录音从模板开始）
             } else {
                 VStack(spacing: 0) {
                     statusHeader(rs)
@@ -29,7 +29,6 @@ struct RecordingHomeView: View {
                 }
             }
         }
-        .navigationTitle("New Recording")
         .task {
             enrolled = await model.enrolledSpeakers()
             vocabTerms = Self.parseVocab(ConfigStore.snapshot.transcription.customVocabulary)

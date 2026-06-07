@@ -23,14 +23,7 @@ struct MyMeetingApp: App {
             }
         }
 
-        // ② 模板管理（独立窗口，单实例）。从录音卡片「Manage」打开。
-        Window("Recording Templates", id: "templates") {
-            TemplatesWindowView().environment(model)
-        }
-        .defaultSize(width: 620, height: 460)
-        .windowResizability(.contentSize)
-
-        // ③ 菜单栏控制（替代 tray）。可由设置开关显隐（isInserted 绑定 config）。
+        // ② 菜单栏控制（替代 tray）。可由设置开关显隐（isInserted 绑定 config）。
         MenuBarExtra("My Meeting", systemImage: "waveform", isInserted: Binding(
             get: { configStore.config.general.showInMenuBar },
             set: { newValue in configStore.update { $0.general.showInMenuBar = newValue } })) {
