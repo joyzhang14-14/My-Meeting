@@ -22,7 +22,8 @@ struct CodexProvider: SummaryProvider {
             throw ProviderError.requestFailed("Codex CLI (`codex`) not found — install it and run `codex login` in Terminal.")
         }
         let prompt = messages.map(\.content).joined(separator: "\n\n")
-        var args = ["exec"]
+        // home 目录非 git 仓库 → codex exec 默认拒绝，须加 --skip-git-repo-check
+        var args = ["exec", "--skip-git-repo-check"]
         if !model.isEmpty { args += ["--model", model] }
         let out = try await CLIProcess.run(binary: bin, args: args, stdin: prompt)
         do { return try LLMJSON.decode(SummaryResponse.self, from: out) }
