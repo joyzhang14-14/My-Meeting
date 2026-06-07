@@ -241,5 +241,17 @@ func makeMigrator() -> DatabaseMigrator {
         try db.alter(table: "meetings") { t in t.add(column: "template_name", .text) }
     }
 
+    // 18) recording_templates += 自动摘要设置（录完/导入完按这套自动生成摘要）
+    migrator.registerMigration("20260607000000_add_template_summary") { db in
+        try db.alter(table: "recording_templates") { t in
+            t.add(column: "auto_summarize", .boolean).defaults(to: false)
+            t.add(column: "summary_provider", .text).defaults(to: "")
+            t.add(column: "summary_model", .text).defaults(to: "")
+            t.add(column: "summary_language", .text).defaults(to: "")
+            t.add(column: "summary_description", .text).defaults(to: "")
+            t.add(column: "summary_participants", .text).defaults(to: "[]")
+        }
+    }
+
     return migrator
 }

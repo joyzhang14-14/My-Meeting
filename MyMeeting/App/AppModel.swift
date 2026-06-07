@@ -42,7 +42,7 @@ final class AppModel {
     var micEnabled = true                       // 录麦克风（false=Off，只录系统声音）
     var systemEnabled = true                    // 录系统声音（false=Off，只录麦克风）
     var transcriptConfigTick = 0                // 套用模板后 +1 → 卡片引擎区据此从 ConfigStore 同步显示
-    var pendingTemplateName: String?            // 本次录音来自哪个模板（存到 meeting.template_name）
+    var pendingTemplate: RecordingTemplate?     // 本次录音/导入来自哪个模板（存 template_name + 自动摘要设置）
 
     // 瞬时状态
     var statusMessage: String?
@@ -332,16 +332,17 @@ final class AppModel {
         await notifications.showRecordingStopped()
         if !segs.isEmpty {
             if let mid = try? await TranscriptRepository(dbPool: dbPool)
-                .saveTranscript(meetingTitle: name, segments: segs, folderPath: folder, templateName: pendingTemplateName) {
+                .saveTranscript(meetingTitle: name, segments: segs, folderPath: folder, templateName: pendingTemplate?.name) {
                 openMeeting(mid)
                 // 会后自动分组：仅在有音频 + 分离模型已下载时（否则留详情页手动）
                 if folder != nil, DiarizationService.isDownloaded {
                     Task { await identifySpeakers(meetingID: mid) }
                 }
+                autoSummarizeIfNeeded(meetingID: mid, transcriptText: segs.map(\.text).joined(separator: "\n"))
             }
         }
         rs.liveSegments = []
-        pendingTemplateName = nil
+        pendingTemplate = nil
     }
 
     // MARK: - 导入
@@ -365,12 +366,15 @@ final class AppModel {
                 progress: { pct, msg in
                     Task { @MainActor in self.importProgress = Double(pct) / 100; self.statusMessage = msg }
                 })
-            if let tn = pendingTemplateName { try? await MeetingRepository(dbPool: dbPool).setTemplateName(id: mid, name: tn) }
+            if let tn = pendingTemplate?.name { try? await MeetingRepository(dbPool: dbPool).setTemplateName(id: mid, name: tn) }
             openMeeting(mid)
+            if pendingTemplate?.autoSummarize == true, let d = try? await MeetingRepository(dbPool: dbPool).getMeeting(id: mid) {
+                autoSummarizeIfNeeded(meetingID: mid, transcriptText: d.transcripts.map(\.text).joined(separator: "\n"))
+            }
         } catch {
             errorMessage = "Import failed: \(error.localizedDescription)"
         }
-        pendingTemplateName = nil
+        pendingTemplate = nil
     }
 
     /// 重转录已有会议（§8.5）：用当前 provider + 指定语言对 audio.caf 重转并覆盖。
@@ -443,9 +447,11 @@ final class AppModel {
         await refreshModelReady()
     }
 
-    /// 把当前选择存成模板（id=nil 新建；否则更新该模板，保留 createdAt）。
+    /// 把当前选择存成模板（id=nil 新建；否则更新该模板，保留 createdAt）。摘要字段由编辑器传入。
     @discardableResult
-    func saveTemplate(id: String?, name: String, createdAt: String? = nil) async -> Bool {
+    func saveTemplate(id: String?, name: String, createdAt: String? = nil,
+                      autoSummarize: Bool = false, summaryProvider: String = "", summaryModel: String = "",
+                      summaryLanguage: String = "", summaryDescription: String = "", summaryParticipants: [String] = []) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return false }
         let cfg = ConfigStore.snapshot.transcription
@@ -461,16 +467,39 @@ final class AppModel {
             micEnabled: micEnabled,
             micDevice: selectedMic?.id,
             attendeeIds: Array(expectedSpeakerIDs),
-            createdAt: createdAt ?? ISO8601DateFormatter().string(from: Date()))
+            createdAt: createdAt ?? ISO8601DateFormatter().string(from: Date()),
+            autoSummarize: autoSummarize, summaryProvider: summaryProvider, summaryModel: summaryModel,
+            summaryLanguage: summaryLanguage, summaryDescription: summaryDescription, summaryParticipants: summaryParticipants)
         try? await RecordingTemplateRepository(dbPool: dbPool).upsert(t)
         return true
     }
 
-    /// 从模板开始录音：套用配置 + 记录模板名 → 启动。
+    /// 从模板开始录音：套用配置 + 记下模板（含自动摘要设置）→ 启动。
     func startRecordingFromTemplate(_ t: RecordingTemplate) async {
         await applyTemplate(t)
-        pendingTemplateName = t.name
+        pendingTemplate = t
         await startRecording(meetingName: nil)
+    }
+
+    /// 模板的摘要 prompt context（输出语言/简述/参会人）。
+    static func summaryContext(language: String, description: String, participants: [String]) -> String {
+        var lines: [String] = []
+        if !language.isEmpty {
+            lines.append("Write the summary primarily in \(Languages.name(for: language)). Keep technical terms, product names and proper nouns in their original language when a translation would be inaccurate.")
+        }
+        let d = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !d.isEmpty { lines.append("Meeting context: \(d)") }
+        if !participants.isEmpty { lines.append("Participants: \(participants.joined(separator: ", ")).") }
+        return lines.joined(separator: "\n")
+    }
+
+    /// 若模板开了自动摘要：用模板的摘要设置后台生成。
+    private func autoSummarizeIfNeeded(meetingID: String, transcriptText: String) {
+        guard let t = pendingTemplate, t.autoSummarize, !transcriptText.isEmpty else { return }
+        let ctx = Self.summaryContext(language: t.summaryLanguage, description: t.summaryDescription, participants: t.summaryParticipants)
+        let prov = t.summaryProvider.isEmpty ? nil : t.summaryProvider
+        let mdl = t.summaryModel.isEmpty ? nil : t.summaryModel
+        Task { await generateSummary(meetingID: meetingID, transcriptText: transcriptText, context: ctx, provider: prov, model: mdl) }
     }
 
     func deleteTemplate(id: String) async {

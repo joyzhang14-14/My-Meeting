@@ -67,7 +67,7 @@ struct TemplatesPage: View {
             .disabled(model.startingRecording)
             if BetaFeatures.importAndRetranscribe {
                 // 用这套模板设置转写一个已有文件（也是按预设转写）
-                Button { Task { await model.applyTemplate(t); model.pendingTemplateName = t.name; showImporter = true } } label: {
+                Button { Task { await model.applyTemplate(t); model.pendingTemplate = t; showImporter = true } } label: {
                     Label("Import audio", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered).controlSize(.small).disabled(model.importing)
