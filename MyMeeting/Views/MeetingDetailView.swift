@@ -25,6 +25,20 @@ struct MeetingDetailView: View {
     @State private var sumParticipants: [String] = []     // 参会人
     @State private var participantInput = ""
     @State private var showSummaryOptions = false
+    // 每条会议可选的摘要 provider + model（key 在 Connections）
+    @State private var sumGenProvider = ""
+    @State private var sumGenModel = ""
+    @State private var sumGenModels: [LLMModelInfo] = []
+    private let summaryProviders = ["claude-code", "codex", "claude", "openai", "groq", "openrouter", "ollama", "gemini", "custom-openai"]
+    private func sumProviderLabel(_ p: String) -> String {
+        switch p {
+        case "claude-code": return "Claude Code (terminal login)"
+        case "codex": return "Codex (terminal login)"
+        case "claude": return "Anthropic API"
+        case "openai": return "OpenAI"
+        default: return p
+        }
+    }
 
     // 标题编辑
     @State private var editingTitle = false
@@ -326,6 +340,18 @@ struct MeetingDetailView: View {
             if showSummaryOptions {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
+                        Text("AI model").font(.caption).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
+                        Picker("", selection: $sumGenProvider) {
+                            ForEach(summaryProviders, id: \.self) { Text(sumProviderLabel($0)).tag($0) }
+                        }.labelsHidden().fixedSize()
+                        Picker("", selection: $sumGenModel) {
+                            if sumGenModels.isEmpty { Text(sumGenModel.isEmpty ? "Default" : sumGenModel).tag(sumGenModel) }
+                            else { ForEach(sumGenModels) { Text($0.displayName ?? $0.id).tag($0.id) } }
+                        }.labelsHidden().fixedSize()
+                        Spacer()
+                    }
+                    .task(id: sumGenProvider) { await loadSumModels() }
+                    HStack {
                     Text("Output language").font(.caption).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
                     Picker("", selection: $sumLang) {
                         Text("As spoken").tag("")
@@ -441,8 +467,20 @@ struct MeetingDetailView: View {
         folderPath = (try? await MeetingRepository(dbPool: model.dbPool).getMeetingMetadata(id: meetingID))??.folderPath
         if let p = folderPath { player.load(URL(fileURLWithPath: p).appendingPathComponent("audio.caf")) }
         else { player.reset() }   // 无音频会议(导入/缺folder)：清空播放器，别显示上一条的残留
+        let cfg = try? await SettingsRepository(dbPool: model.dbPool).getModelConfig()   // 摘要 provider/model 默认值
+        sumGenProvider = cfg?.provider ?? "claude"
+        sumGenModel = cfg?.model ?? ""
         await loadSummary()
         await loadNotes()
+    }
+
+    /// 加载所选 summary provider 的可选模型；当前 model 不在列表里则取首个。
+    private func loadSumModels() async {
+        guard !sumGenProvider.isEmpty, let kind = ProviderKind.from(sumGenProvider),
+              let p = ProviderRegistry().provider(for: kind) else { sumGenModels = []; return }
+        let models = (try? await p.listModels()) ?? []
+        sumGenModels = models
+        if !models.isEmpty, !models.contains(where: { $0.id == sumGenModel }) { sumGenModel = models.first?.id ?? sumGenModel }
     }
 
     /// 观察本会议相关表的写入 → 自动重载（re-identify / 重命名说话人 / 生成摘要 / 重转录都实时反映）。
@@ -516,7 +554,8 @@ struct MeetingDetailView: View {
         summaryError = nil
         tab = .summary
         let text = d.transcripts.map(\.text).joined(separator: "\n")
-        await model.generateSummary(meetingID: meetingID, transcriptText: text, context: summaryContext())
+        await model.generateSummary(meetingID: meetingID, transcriptText: text, context: summaryContext(),
+                                    provider: sumGenProvider, model: sumGenModel)
         for _ in 0..<180 {
             if !generating { break }   // Stop 被按
             try? await Task.sleep(for: .seconds(1))

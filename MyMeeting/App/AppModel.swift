@@ -539,16 +539,17 @@ final class AppModel {
 
     // MARK: - 摘要
 
-    func generateSummary(meetingID: String, transcriptText: String, context: String = "") async {
+    func generateSummary(meetingID: String, transcriptText: String, context: String = "",
+                         provider: String? = nil, model: String? = nil) async {
         errorMessage = nil
         statusMessage = "Generating summary…"
         defer { statusMessage = nil }
         let cfg = try? await SettingsRepository(dbPool: dbPool).getModelConfig()
-        let provider = cfg?.provider ?? "claude"
-        let modelName = cfg?.model ?? "claude-sonnet-4-6"
-        _ = try? await summary.process(meetingID: meetingID, text: transcriptText, provider: provider,
+        let prov = provider ?? cfg?.provider ?? "claude"          // Summary 页选的优先，否则全局默认
+        let modelName = model ?? cfg?.model ?? "claude-sonnet-4-6"
+        _ = try? await summary.process(meetingID: meetingID, text: transcriptText, provider: prov,
                                        modelName: modelName, customPrompt: context)   // 用户三字段拼成的 context 进 prompt
-        analytics.trackSummaryGenerated(provider: provider)
+        analytics.trackSummaryGenerated(provider: prov)
     }
 
     private func startMeetingsObservation() {
