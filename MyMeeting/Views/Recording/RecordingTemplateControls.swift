@@ -40,7 +40,7 @@ struct RecordingTemplateBar: View {
             TextField("Template name (e.g. Standup A&B)", text: $saveName)
             Button("Save") {
                 let n = saveName
-                Task { await model.saveAsTemplate(name: n); templates = await model.recordingTemplates() }
+                Task { await model.saveTemplate(id: nil, name: n); templates = await model.recordingTemplates() }
             }.disabled(saveName.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: { Text("Saves the current engine, languages, audio sources and attendees as a reusable preset.") }

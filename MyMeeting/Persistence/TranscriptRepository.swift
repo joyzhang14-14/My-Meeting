@@ -57,12 +57,12 @@ struct TranscriptRepository: Sendable {
 
     /// 事务保存：新建一条 meeting + 逐条插 transcripts。返回新建的 meeting_id。
     func saveTranscript(meetingTitle: String, segments: [TranscriptSegment],
-                        folderPath: String?) async throws -> String {
+                        folderPath: String?, templateName: String? = nil) async throws -> String {
         let meetingID = "meeting-\(UUID().uuidString)"
         let now = isoNow()
         try await dbPool.write { db in
             try Meeting(id: meetingID, title: meetingTitle, createdAt: now, updatedAt: now,
-                        folderPath: folderPath).insert(db)
+                        folderPath: folderPath, templateName: templateName).insert(db)
             for seg in segments {
                 let t = Transcript(id: "transcript-\(UUID().uuidString)",
                                    meetingId: meetingID,

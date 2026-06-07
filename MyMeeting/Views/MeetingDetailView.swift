@@ -150,7 +150,15 @@ struct MeetingDetailView: View {
                         .buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             }
-            Text(prettyDate(d.createdAt)).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text(prettyDate(d.createdAt)).font(.subheadline).foregroundStyle(.secondary)
+                if let tn = d.templateName, !tn.isEmpty {
+                    Label(tn, systemImage: "rectangle.stack").font(.caption)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
         }
     }
 

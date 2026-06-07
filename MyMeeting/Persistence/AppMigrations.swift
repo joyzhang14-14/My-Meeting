@@ -236,5 +236,10 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
+    // 17) meetings += template_name（本会议用了哪个录音模板，详情页标题下显示）
+    migrator.registerMigration("20260606060000_add_meeting_template_name") { db in
+        try db.alter(table: "meetings") { t in t.add(column: "template_name", .text) }
+    }
+
     return migrator
 }

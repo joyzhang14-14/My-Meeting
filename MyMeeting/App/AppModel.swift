@@ -42,6 +42,7 @@ final class AppModel {
     var micEnabled = true                       // 录麦克风（false=Off，只录系统声音）
     var systemEnabled = true                    // 录系统声音（false=Off，只录麦克风）
     var transcriptConfigTick = 0                // 套用模板后 +1 → 卡片引擎区据此从 ConfigStore 同步显示
+    var pendingTemplateName: String?            // 本次录音来自哪个模板（存到 meeting.template_name）
 
     // 瞬时状态
     var statusMessage: String?
@@ -331,7 +332,7 @@ final class AppModel {
         await notifications.showRecordingStopped()
         if !segs.isEmpty {
             if let mid = try? await TranscriptRepository(dbPool: dbPool)
-                .saveTranscript(meetingTitle: name, segments: segs, folderPath: folder) {
+                .saveTranscript(meetingTitle: name, segments: segs, folderPath: folder, templateName: pendingTemplateName) {
                 openMeeting(mid)
                 // 会后自动分组：仅在有音频 + 分离模型已下载时（否则留详情页手动）
                 if folder != nil, DiarizationService.isDownloaded {
@@ -340,6 +341,7 @@ final class AppModel {
             }
         }
         rs.liveSegments = []
+        pendingTemplateName = nil
     }
 
     // MARK: - 导入
@@ -439,12 +441,14 @@ final class AppModel {
         await refreshModelReady()
     }
 
-    /// 把当前选择存成模板。
-    func saveAsTemplate(name: String) async {
+    /// 把当前选择存成模板（id=nil 新建；否则更新该模板，保留 createdAt）。
+    @discardableResult
+    func saveTemplate(id: String?, name: String, createdAt: String? = nil) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         let cfg = ConfigStore.snapshot.transcription
         let t = RecordingTemplate(
+            id: id ?? "tmpl-\(UUID().uuidString)",
             name: trimmed,
             transcriptProvider: transcriptProvider,
             transcriptModel: cfg.model,
@@ -455,8 +459,16 @@ final class AppModel {
             micEnabled: micEnabled,
             micDevice: selectedMic?.id,
             attendeeIds: Array(expectedSpeakerIDs),
-            createdAt: ISO8601DateFormatter().string(from: Date()))
+            createdAt: createdAt ?? ISO8601DateFormatter().string(from: Date()))
         try? await RecordingTemplateRepository(dbPool: dbPool).upsert(t)
+        return true
+    }
+
+    /// 从模板开始录音：套用配置 + 记录模板名 → 启动。
+    func startRecordingFromTemplate(_ t: RecordingTemplate) async {
+        await applyTemplate(t)
+        pendingTemplateName = t.name
+        await startRecording(meetingName: nil)
     }
 
     func deleteTemplate(id: String) async {

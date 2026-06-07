@@ -8,6 +8,7 @@ struct Meeting: Codable, FetchableRecord, PersistableRecord, Identifiable, Senda
     var createdAt: String                // ISO 8601（created_at）
     var updatedAt: String                // updated_at
     var folderPath: String?              // folder_path（M3）
+    var templateName: String? = nil      // template_name：本会议用的录音模板名（标题下小字显示）
     static let databaseTableName = "meetings"
     static let databaseColumnDecodingStrategy = DatabaseColumnDecodingStrategy.convertFromSnakeCase
     static let databaseColumnEncodingStrategy = DatabaseColumnEncodingStrategy.convertToSnakeCase
@@ -20,6 +21,7 @@ struct MeetingDetails: Codable, Sendable {
     var createdAt: String
     var updatedAt: String
     var transcripts: [TranscriptItem]
+    var templateName: String? = nil
 }
 
 struct TranscriptItem: Codable, Sendable {

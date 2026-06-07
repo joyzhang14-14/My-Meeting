@@ -26,7 +26,7 @@ struct MeetingRepository: Sendable {
                                duration: t.duration, speaker: t.speaker, speakerLabel: t.speakerLabel)
             }
             return MeetingDetails(id: m.id, title: m.title, createdAt: m.createdAt,
-                                  updatedAt: m.updatedAt, transcripts: items)
+                                  updatedAt: m.updatedAt, transcripts: items, templateName: m.templateName)
         }
     }
 
