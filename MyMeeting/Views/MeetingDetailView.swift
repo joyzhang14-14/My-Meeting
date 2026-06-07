@@ -434,6 +434,9 @@ struct MeetingDetailView: View {
     // MARK: - 数据
 
     private func load() async {
+        // 切换会议先清空上一条的展示状态（无摘要/无笔记的会议会残留上一条内容）
+        summary = nil; summaryError = nil; editingSummary = false; summaryDraft = nil
+        notesDraft = ""; notesSaved = false
         details = try? await MeetingRepository(dbPool: model.dbPool).getMeeting(id: meetingID)
         folderPath = (try? await MeetingRepository(dbPool: model.dbPool).getMeetingMetadata(id: meetingID))??.folderPath
         if let p = folderPath { player.load(URL(fileURLWithPath: p).appendingPathComponent("audio.caf")) }
