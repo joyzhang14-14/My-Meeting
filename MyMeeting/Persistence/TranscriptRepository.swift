@@ -29,6 +29,13 @@ struct TranscriptRepository: Sendable {
         }
     }
 
+    /// 所有标注过某说话人名字的会议 id（换模型后用现有录音重训用）。
+    func meetingsWithSpeakerLabel(_ label: String) async throws -> [String] {
+        try await dbPool.read { db in
+            try String.fetchAll(db, sql: "SELECT DISTINCT meeting_id FROM transcripts WHERE speaker_label = :l", arguments: ["l": label])
+        }
+    }
+
     /// 批量写 speaker_label（id → 标签）。
     func setSpeakerLabels(_ labels: [String: String]) async throws {
         guard !labels.isEmpty else { return }

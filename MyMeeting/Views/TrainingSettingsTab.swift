@@ -11,6 +11,7 @@ struct TrainingSettingsTab: View {
     @State private var renameDraft = ""
     @State private var speakerModel = ConfigStore.snapshot.general.speakerModel
     @State private var observation: AnyDatabaseCancellable?   // 实时刷新：观察 speakers 表写入
+    @State private var retraining: Set<String> = []          // 正在重训的声纹 id
 
     var body: some View {
         Form {
@@ -48,6 +49,18 @@ struct TrainingSettingsTab: View {
                                 }
                             }
                             Spacer()
+                            if stale {
+                                if retraining.contains(s.id) {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Button("Retrain") {
+                                        let id = s.id, nm = s.name
+                                        Task { retraining.insert(id); _ = await model.retrainSpeaker(name: nm); retraining.remove(id) }
+                                    }
+                                    .buttonStyle(.bordered).controlSize(.small)
+                                    .help("Re-extract this voice with the current model from saved audio / past meetings")
+                                }
+                            }
                             Button { renameTarget = s; renameDraft = s.name } label: { Image(systemName: "pencil") }
                                 .buttonStyle(.borderless).help("Rename")
                             Button(role: .destructive) {

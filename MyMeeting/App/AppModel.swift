@@ -420,9 +420,24 @@ final class AppModel {
     }
     func deleteSpeakerProfile(id: String) async {
         try? await SpeakerRepository(dbPool: dbPool).delete(id: id)
+        SpeakerTrainingAudioStore.delete(id)
     }
     func renameSpeakerProfile(id: String, name: String) async {
         try? await SpeakerRepository(dbPool: dbPool).rename(id: id, name: name)
+    }
+    /// 用现有会议录音里标注为该名字的发言，按当前模型重训声纹（换模型后免重录）。返回是否成功。
+    @discardableResult
+    func retrainSpeaker(name: String) async -> Bool {
+        statusMessage = "Retraining \(name) from existing recordings…"
+        defer { statusMessage = nil }
+        do {
+            let ok = try await speakerService.retrain(name: name, dbPool: dbPool)
+            if !ok { errorMessage = "No saved audio for “\(name)” — record a new voice, or label them in a meeting first." }
+            return ok
+        } catch {
+            errorMessage = "Retrain failed: \(error.localizedDescription)"
+            return false
+        }
     }
 
     /// 主动训练：录 `seconds` 秒 → 提声纹 → 存。
@@ -437,6 +452,7 @@ final class AppModel {
         let vec = try await speakerService.extractEmbedding(samples16k: samples)
         let profile = SpeakerProfile(name: name, vector: vec, model: ConfigStore.snapshot.general.speakerModel, createdAt: ISO8601DateFormatter().string(from: Date()))
         try await SpeakerRepository(dbPool: dbPool).upsert(profile)
+        SpeakerTrainingAudioStore.save(profile.id, samples: samples)   // 存原始音频供换模型后重训
     }
 
     /// 导入音频文件建档。
@@ -449,6 +465,7 @@ final class AppModel {
         let vec = try await speakerService.extractEmbedding(samples16k: samples)
         let profile = SpeakerProfile(name: name, vector: vec, model: ConfigStore.snapshot.general.speakerModel, createdAt: ISO8601DateFormatter().string(from: Date()))
         try await SpeakerRepository(dbPool: dbPool).upsert(profile)
+        SpeakerTrainingAudioStore.save(profile.id, samples: samples)   // 存原始音频供换模型后重训
     }
 
     // MARK: - 模型下载

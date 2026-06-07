@@ -42,6 +42,48 @@ actor SpeakerIdentificationService {
         try await repo.upsert(profile)
     }
 
+    /// 换模型后重训：优先用保存的主动训练原始音频，没有再回退到现有会议录音。返回是否成功。
+    func retrain(name: String, dbPool: DatabasePool) async throws -> Bool {
+        let repo = SpeakerRepository(dbPool: dbPool)
+        if let existing = try await repo.byName(name),
+           let samples = SpeakerTrainingAudioStore.load(existing.id), samples.count >= 16_000 {
+            let vec = try await extractEmbedding(samples16k: samples)
+            let p = SpeakerProfile(id: existing.id, name: name, vector: vec, model: speakerModel, createdAt: existing.createdAt)
+            try await repo.upsert(p)
+            return true
+        }
+        return try await retrainFromMeetings(name: name, dbPool: dbPool)
+    }
+
+    /// 用现有会议录音里标注为 `name` 的发言，按当前模型重新建档（换模型后重训，免重录）。
+    /// 返回是否成功（false = 没有任何会议标注过该名字、无可用音频）。
+    func retrainFromMeetings(name: String, dbPool: DatabasePool) async throws -> Bool {
+        let tRepo = TranscriptRepository(dbPool: dbPool)
+        let mRepo = MeetingRepository(dbPool: dbPool)
+        let meetingIDs = try await tRepo.meetingsWithSpeakerLabel(name)
+        var pooled: [Float] = []
+        for mid in meetingIDs {
+            let meta = try await mRepo.getMeetingMetadata(id: mid)
+            guard let audio = findAudio(folderPath: meta?.folderPath) else { continue }
+            let all = try AudioDecoder.decode16kMono(url: audio)
+            let ranges = try await tRepo.speakerSegmentTimes(meetingID: mid, label: name)
+            for r in ranges {
+                let s = max(0, Int(r.start * 16_000)), e = min(all.count, Int(r.end * 16_000))
+                if s < e { pooled.append(contentsOf: all[s..<e]) }
+            }
+            if pooled.count >= 16_000 * 30 { break }   // 够 30s 就停（足够稳）
+        }
+        guard pooled.count >= 16_000 else { return false }   // <1s 无可用音频
+        let m = speakerModel
+        let vec = try await extractEmbedding(samples16k: pooled)
+        let repo = SpeakerRepository(dbPool: dbPool)
+        let existing = try await repo.byName(name)
+        let profile = SpeakerProfile(id: existing?.id ?? "speaker-\(UUID().uuidString)", name: name, vector: vec, model: m,
+                                     createdAt: existing?.createdAt ?? ISO8601DateFormatter().string(from: Date()))
+        try await repo.upsert(profile)
+        return true
+    }
+
     private func findAudio(folderPath: String?) -> URL? {
         guard let folderPath else { return nil }
         let url = URL(fileURLWithPath: folderPath).appendingPathComponent("audio.caf")
