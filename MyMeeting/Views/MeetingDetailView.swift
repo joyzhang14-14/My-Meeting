@@ -192,29 +192,35 @@ struct MeetingDetailView: View {
                 Button { copyTranscript(d) } label: { Label("Copy Transcript", systemImage: "doc.on.doc") }
                     .controlSize(.small)
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    transcriptOptions
-                    ForEach(d.transcripts, id: \.id) { t in
-                        Button { if player.loaded { player.seek(to: t.audioStartTime ?? 0) } } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Text(formatTimestamp(t.audioStartTime ?? 0))
-                                    .font(.caption.monospacedDigit()).foregroundStyle(player.loaded ? Color.accentColor : .secondary)
-                                    .frame(width: 64, alignment: .leading)
-                                if let label = t.speakerLabel {
-                                    Text(label).font(.caption2.weight(.semibold))
-                                        .padding(.horizontal, 6).padding(.vertical, 1)
-                                        .background(speakerColor(label).opacity(0.18), in: Capsule())
-                                        .foregroundStyle(speakerColor(label))
-                                }
-                                Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                    .foregroundStyle(.primary)
-                                Spacer(minLength: 0)
+            // List（虚拟化，只布局可见行）——转写很长时也不会因整列表重排卡死主线程。
+            List {
+                transcriptOptions
+                    .listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
+                ForEach(d.transcripts, id: \.id) { t in
+                    Button { if player.loaded { player.seek(to: t.audioStartTime ?? 0) } } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(formatTimestamp(t.audioStartTime ?? 0))
+                                .font(.caption.monospacedDigit()).foregroundStyle(player.loaded ? Color.accentColor : .secondary)
+                                .frame(width: 64, alignment: .leading)
+                            if let label = t.speakerLabel {
+                                Text(label).font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(speakerColor(label).opacity(0.18), in: Capsule())
+                                    .foregroundStyle(speakerColor(label))
                             }
-                        }.buttonStyle(.plain)
+                            Text(t.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 0)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
     }
 
