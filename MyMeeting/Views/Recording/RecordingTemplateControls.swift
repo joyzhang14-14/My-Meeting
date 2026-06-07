@@ -3,6 +3,7 @@ import SwiftUI
 /// 录音卡片：模板栏（套用已存模板 + 存为模板）。
 struct RecordingTemplateBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @State private var templates: [RecordingTemplate] = []
     @State private var showSave = false
     @State private var saveName = ""
@@ -28,6 +29,8 @@ struct RecordingTemplateBar: View {
             Spacer()
             Button { saveName = ""; showSave = true } label: { Label("Save as template", systemImage: "plus") }
                 .font(.caption).buttonStyle(.bordered).controlSize(.small)
+            Button { openWindow(id: "templates") } label: { Image(systemName: "slider.horizontal.3") }
+                .buttonStyle(.borderless).help("Manage templates")
         }
         .task { templates = await model.recordingTemplates() }
         .alert("Save as template", isPresented: $showSave) {
