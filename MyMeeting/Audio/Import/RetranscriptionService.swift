@@ -25,14 +25,14 @@ actor RetranscriptionService {
 
         let meta = try await MeetingRepository(dbPool: dbPool).getMeetingMetadata(id: meetingID)
         guard let audio = findAudioFile(folderPath: meta?.folderPath) else {
-            throw AudioError.configurationError   // 无音频文件不可重转录
+            throw AudioError.noAudioFile   // 无音频文件不可重转录
         }
         progress(5, "Decoding audio")
         let samples = try AudioDecoder.decode16kMono(url: audio)
         progress(20, "Detecting speech")
         let segments = try await VoiceActivityDetector.speechChunks(
             samples, redemptionTimeMs: Int(BatchTranscriptionConstants.vadRedemptionTimeMs))
-        guard !segments.isEmpty else { throw AudioError.configurationError }   // 0 段=错误
+        guard !segments.isEmpty else { throw AudioError.noSpeechDetected }   // 0 段（如纯音乐被 Silero 过滤）
 
         var out: [TranscriptSegment] = []
         let total = max(1, segments.count)

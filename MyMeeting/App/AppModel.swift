@@ -370,7 +370,7 @@ final class AppModel {
                 meetingID: meetingID, dbPool: dbPool, engine: engine, language: lang, task: task,
                 progress: { pct, msg in Task { @MainActor in self.importProgress = Double(pct)/100; self.statusMessage = msg } })
         } catch {
-            errorMessage = "Re-transcription failed: \(error.localizedDescription) (imported meetings without an audio file cannot be re-transcribed)"
+            errorMessage = "Re-transcription failed: \(error.localizedDescription)"
         }
     }
 

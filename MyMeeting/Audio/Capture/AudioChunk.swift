@@ -35,12 +35,15 @@ enum AudioError: Error, Sendable {
     case permissionDenied
     case bufferOverflow
     case sampleRateUnsupported
+    case noSpeechDetected
+    case noAudioFile
 
     var isRecoverable: Bool {
         switch self {
         case .deviceDisconnected, .streamFailed, .processingFailed, .transcriptionFailed, .bufferOverflow:
             return true
-        case .channelClosed, .initializationFailed, .configurationError, .permissionDenied, .sampleRateUnsupported:
+        case .channelClosed, .initializationFailed, .configurationError, .permissionDenied, .sampleRateUnsupported,
+             .noSpeechDetected, .noAudioFile:
             return false
         }
     }
@@ -57,6 +60,12 @@ enum AudioError: Error, Sendable {
         case .permissionDenied: return "Microphone or screen-recording permission denied"
         case .bufferOverflow: return "Audio buffer overflow"
         case .sampleRateUnsupported: return "Unsupported sample rate"
+        case .noSpeechDetected: return "No speech detected. For music or songs, switch the Segmenter to Energy (RMS)."
+        case .noAudioFile: return "This meeting has no audio file, so it can't be re-transcribed."
         }
     }
+}
+
+extension AudioError: LocalizedError {
+    var errorDescription: String? { userMessage }
 }
