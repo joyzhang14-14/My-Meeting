@@ -6,7 +6,7 @@ final class ModelDownloadState {
     var progress: [String: Double] = [:]
 }
 
-/// 设置页：4 个分段 —— Engine（摘要+转写）/ Models / Storage / General。每段用分组卡片包裹。
+/// 设置页：5 个分段 —— Connections（keys+后端）/ Models / Training / Storage / General。转写引擎在录音卡片、摘要 provider/model 在 Summary 页。
 struct SettingsPage: View {
     enum Section: String, CaseIterable, Identifiable {
         case connections = "Connections", models = "Models", training = "Training", storage = "Storage", general = "General"
@@ -36,8 +36,7 @@ struct SettingsPage: View {
     }
 }
 
-/// Engine：摘要 provider/模型/key + 转写 provider/语言/云端 key + 系统音频后端。分组卡片。
-/// 转写模型下拉项（id=模型标识，label=展示名）。
+/// 转写模型下拉项（id=模型标识，label=展示名）。录音卡片 TranscriptEngineSection 用。
 struct TxModelOption: Identifiable, Hashable { let id: String; let label: String }
 
 /// 简单换行布局（chip 平铺自动换行）。

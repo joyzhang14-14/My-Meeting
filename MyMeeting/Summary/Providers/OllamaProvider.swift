@@ -37,6 +37,7 @@ actor OllamaProvider: SummaryProvider {
     private var downloadingModels: Set<String> = []
     private var endpointOverride: String?
 
+    init(endpoint: String? = nil) { endpointOverride = (endpoint?.isEmpty == true) ? nil : endpoint }
     func setEndpoint(_ e: String?) { endpointOverride = e?.isEmpty == true ? nil : e }
     private var endpoint: String { endpointOverride ?? defaultEndpoint }
 

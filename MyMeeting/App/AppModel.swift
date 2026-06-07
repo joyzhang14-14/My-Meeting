@@ -41,6 +41,7 @@ final class AppModel {
     var expectedSpeakerIDs: Set<String> = []   // 会前选的预期与会者（声纹 id），空=匹配全部已录
     var micEnabled = true                       // 录麦克风（false=Off，只录系统声音）
     var systemEnabled = true                    // 录系统声音（false=Off，只录麦克风）
+    var transcriptConfigTick = 0                // 套用模板后 +1 → 卡片引擎区据此从 ConfigStore 同步显示
 
     // 瞬时状态
     var statusMessage: String?
@@ -237,7 +238,7 @@ final class AppModel {
     /// 落 config.transcription.languages（WhisperEngine 读取约束），派生单值给引擎参数（1个=强制，否则 auto）。
     func setLanguages(_ langs: [String]) {
         selectedLanguages = langs
-        Task { await ConfigStore.shared.update { $0.transcription.languages = langs } }
+        ConfigStore.shared.update { $0.transcription.languages = langs }   // 同步写，applyTemplate 后快照即时正确
         setLanguage(langs.count == 1 ? langs[0] : "auto")
     }
 
@@ -425,8 +426,8 @@ final class AppModel {
 
     /// 套用模板：转写引擎/模型/VAD/语言/设备/开关/参会人一次性写入当前选择。
     func applyTemplate(_ t: RecordingTemplate) async {
-        setTranscriptProvider(t.transcriptProvider)                       // 更新 model.transcriptProvider（卡片引擎区据此同步）
-        ConfigStore.shared.update { $0.transcription.model = t.transcriptModel; $0.transcription.vadMode = t.vadMode }
+        ConfigStore.shared.update { $0.transcription.model = t.transcriptModel; $0.transcription.vadMode = t.vadMode }  // 先写 ConfigStore，下面 tick 同步时读到的是新值
+        setTranscriptProvider(t.transcriptProvider)
         try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(provider: t.transcriptProvider, model: t.transcriptModel)
         setLanguages(t.languages)
         selectedMic = t.micDevice.flatMap { AudioDevice(id: $0) }
@@ -434,6 +435,7 @@ final class AppModel {
         micEnabled = t.micEnabled
         systemEnabled = t.systemEnabled
         expectedSpeakerIDs = Set(t.attendeeIds)
+        transcriptConfigTick &+= 1                                       // 触发卡片引擎选择器从 ConfigStore 同步（含 provider 相同时的 vad/model）
         await refreshModelReady()
     }
 

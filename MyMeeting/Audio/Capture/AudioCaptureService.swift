@@ -6,6 +6,7 @@ import OSLog
 actor AudioCaptureService {
     private let log = Logger(subsystem: AppConstants.bundleID, category: "audio.capture")
     private let mic = MicrophoneCaptureService()
+    private var micStarted = false
     private var system: (any SystemAudioService)?
     private var forwardTasks: [Task<Void, Never>] = []
 
@@ -38,6 +39,7 @@ actor AudioCaptureService {
         // 回退 / 仅麦克风：AVAudioEngine 麦克风（启用时）+ 独立系统音（启用且非 SCK）
         if micEnabled {
             try await mic.start(device: micDevice)
+            micStarted = true
             let micChunks = mic.chunks
             forwardTasks.append(Task { for await c in micChunks { sink.yield(c) } })
         }
@@ -57,13 +59,13 @@ actor AudioCaptureService {
     func stopStreams() async {
         for t in forwardTasks { t.cancel() }
         forwardTasks = []
-        await mic.stop()
+        if micStarted { await mic.stop(); micStarted = false }
         if let system { await system.stop() }
         system = nil
     }
 
     func setPaused(_ p: Bool) async {
-        await mic.setPaused(p)
+        if micStarted { await mic.setPaused(p) }
         if let system { await system.setPaused(p) }
     }
 

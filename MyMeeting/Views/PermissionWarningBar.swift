@@ -4,19 +4,23 @@ import AVFoundation
 
 /// 权限缺失常驻警告卡（UI-REC-07 / WARN-01）。麦克风/屏幕录制缺失时显示，齐备时隐藏。
 struct PermissionWarningBar: View {
+    @Environment(AppModel.self) private var model
     @State private var micGranted = false
     @State private var screenGranted = false
 
     var body: some View {
-        Group {
-            if !micGranted || !screenGranted {
+        // 只在该声源实际要用、却缺权限时警告（mic/system Off 不提示）
+        let micMissing = !micGranted && model.micEnabled
+        let screenMissing = !screenGranted && model.systemEnabled
+        return Group {
+            if micMissing || screenMissing {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Permissions Incomplete", systemImage: "exclamationmark.triangle.fill").font(.headline).foregroundStyle(.orange)
-                    if !micGranted {
+                    if micMissing {
                         row(text: "Microphone permission missing (cannot record)", button: "Open Microphone Settings",
                             url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
                     }
-                    if !screenGranted {
+                    if screenMissing {
                         HStack {
                             Text("Screen Recording permission missing (cannot capture system audio)").font(.callout)
                             Spacer()

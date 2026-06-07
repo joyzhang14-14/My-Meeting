@@ -84,7 +84,7 @@ struct ProviderRegistry: Sendable {
         case .gemini: return OpenAICompatibleProvider(displayName: "Gemini",
                           baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!,
                           keychainAccount: "gemini", kind: .openai)
-        case .ollama: return OllamaProvider()
+        case .ollama: return OllamaProvider(endpoint: ConfigStore.snapshot.summary.ollamaEndpoint)   // 接上用户配的 endpoint
         case .customOpenAI: return nil   // 需 customOpenAIConfig（§15 处理）
         case .builtinAI: return nil       // 进程内 MLX（§13）
         case .claudeCode: return ClaudeCodeProvider()   // 终端已登录的 claude CLI

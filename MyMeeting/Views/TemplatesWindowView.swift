@@ -78,7 +78,7 @@ struct TemplatesWindowView: View {
     private func startObserving() {
         observation?.cancel()
         let obs = ValueObservation.tracking { db -> Int in
-            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM recording_templates") ?? 0
+            try RecordingTemplate.fetchAll(db).count   // 读全行（含 name）→ rename(UPDATE) 也触发，不只增删
         }
         observation = obs.start(in: model.dbPool, scheduling: .async(onQueue: .main),
             onError: { _ in }, onChange: { _ in Task { @MainActor in await reload() } })

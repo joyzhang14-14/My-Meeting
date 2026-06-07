@@ -21,6 +21,7 @@ actor RecordingManager {
     private var activeEngine: (any TranscriptionEngine)?
     private var activeLanguage: String?
     private var activeTask: TranscriptionTask = .transcribe
+    private var activeMicEnabled = true          // 仅录系统声音(micEnabled=false)时段标 system 而非 mic
     private var streamingEngine: (any StreamingTranscriptionEngine)?   // §12 云端流式
     private var streamConsumeTask: Task<Void, Never>?
     private var watchdogTask: Task<Void, Never>?        // 卡死自检
@@ -64,6 +65,7 @@ actor RecordingManager {
                 ?? fbSys)
             : nil
         guard micDevice != nil || sysDevice != nil else { throw AudioError.configurationError }   // 至少一个声源
+        activeMicEnabled = micDevice != nil   // 段标签依据：无麦克风→只系统声音
 
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let effectiveName = meetingName ?? "Meeting \(df.string(from: Date()))"
@@ -318,7 +320,7 @@ actor RecordingManager {
         await saver.addTranscriptSegment(saved)
         let ui = TranscriptSegment(text: seg.text, audioStartTime: seg.audioStartTime,
                                    audioEndTime: seg.audioEndTime, duration: max(0, seg.audioEndTime - seg.audioStartTime),
-                                   speaker: seg.speaker ?? "mic", confidence: seg.confidence.map(Float.init))
+                                   speaker: seg.speaker ?? (activeMicEnabled ? "mic" : "system"), confidence: seg.confidence.map(Float.init))
         let model = stateModel
         await MainActor.run { model?.liveSegments.append(ui) }
     }
@@ -346,7 +348,7 @@ actor RecordingManager {
             var uiSeg = seg
             uiSeg.audioStartTime = start
             uiSeg.audioEndTime = end
-            uiSeg.speaker = "mic"   // DATA-SPEAKER：混音单流约定标 mic（落库 speaker 非空）
+            uiSeg.speaker = activeMicEnabled ? "mic" : "system"   // DATA-SPEAKER：混音单流约定标 mic（仅系统声音时标 system）
             let model = stateModel
             await MainActor.run { model?.liveSegments.append(uiSeg) }
         }

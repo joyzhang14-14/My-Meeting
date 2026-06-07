@@ -13,6 +13,9 @@ struct ConnectionsSettingsTab: View {
     @State private var txKeyProvider = "elevenlabs"
     @State private var txKey = ""
     @State private var txSaved = false
+    // 本地 Ollama endpoint
+    @State private var ollamaEndpoint = ConfigStore.snapshot.summary.ollamaEndpoint ?? ""
+    @State private var ollamaSaved = false
     // 音频后端
     @State private var backend = AudioBackendStore.shared.current
 
@@ -61,6 +64,14 @@ struct ConnectionsSettingsTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            SwiftUI.Section("Local AI (Ollama)") {
+                TextField("Endpoint (default http://localhost:11434/v1)", text: $ollamaEndpoint)
+                HStack {
+                    Button("Save") { saveOllama() }.buttonStyle(.bordered).controlSize(.small)
+                    if ollamaSaved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
+                }
+            }
+
             SwiftUI.Section("System Audio Backend") {
                 Picker("Backend", selection: $backend) {
                     ForEach(AudioBackend.available, id: \.self) { Text($0.name).tag($0) }
@@ -103,5 +114,10 @@ struct ConnectionsSettingsTab: View {
     private func saveTx() {
         let p = txKeyProvider, k = txKey
         Task { try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptApiKey(provider: p, apiKey: k); txSaved = true }
+    }
+    private func saveOllama() {
+        let e = ollamaEndpoint.trimmingCharacters(in: .whitespaces)
+        ConfigStore.shared.update { $0.summary.ollamaEndpoint = e.isEmpty ? nil : e }
+        ollamaSaved = true
     }
 }

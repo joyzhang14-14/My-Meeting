@@ -480,7 +480,8 @@ struct MeetingDetailView: View {
               let p = ProviderRegistry().provider(for: kind) else { sumGenModels = []; return }
         let models = (try? await p.listModels()) ?? []
         sumGenModels = models
-        if !models.isEmpty, !models.contains(where: { $0.id == sumGenModel }) { sumGenModel = models.first?.id ?? sumGenModel }
+        // 当前 model 不属于这个 provider（换了 provider 或列表拉不到）→ 取首个，没有则清空显示 Default
+        if !models.contains(where: { $0.id == sumGenModel }) { sumGenModel = models.first?.id ?? "" }
     }
 
     /// 观察本会议相关表的写入 → 自动重载（re-identify / 重命名说话人 / 生成摘要 / 重转录都实时反映）。
