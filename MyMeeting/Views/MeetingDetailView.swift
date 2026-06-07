@@ -478,6 +478,8 @@ struct MeetingDetailView: View {
         let cfg = try? await SettingsRepository(dbPool: model.dbPool).getModelConfig()   // 摘要 provider/model 默认值
         sumGenProvider = cfg?.provider ?? "claude"
         sumGenModel = cfg?.model ?? ""
+        let enabled = summaryProviders.filter { !ConfigStore.snapshot.summary.disabledProviders.contains($0) }
+        if !enabled.isEmpty, !enabled.contains(sumGenProvider) { sumGenProvider = enabled.first! }   // 默认 provider 被禁用→回落
         await loadSummary()
         await loadNotes()
     }

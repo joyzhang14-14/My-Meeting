@@ -71,13 +71,17 @@ struct TemplateEditorView: View {
         .task {
             if !loaded {
                 loaded = true
+                let enabled = summaryProviders.filter { !ConfigStore.snapshot.summary.disabledProviders.contains($0) }
                 if let t = editing {
                     await model.applyTemplate(t); name = t.name
                     autoSummarize = t.autoSummarize
-                    sumProvider = t.summaryProvider.isEmpty ? "claude" : t.summaryProvider
+                    sumProvider = t.summaryProvider.isEmpty ? (enabled.first ?? "claude") : t.summaryProvider
                     sumModel = t.summaryModel
                     sumLang = t.summaryLanguage; sumDesc = t.summaryDescription; sumParticipants = t.summaryParticipants
+                } else {
+                    sumProvider = enabled.first ?? "claude"   // 新建：默认首个启用的 provider
                 }
+                if !enabled.isEmpty, !enabled.contains(sumProvider) { sumProvider = enabled.first! }   // 已禁用的回落
             }
             enrolled = await model.enrolledSpeakers()
         }
