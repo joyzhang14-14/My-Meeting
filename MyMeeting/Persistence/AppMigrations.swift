@@ -218,5 +218,23 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
+    // 16) meeting_templates 会议模板（可复用录音配置预设）
+    migrator.registerMigration("20260606050000_create_meeting_templates") { db in
+        try db.create(table: "meeting_templates") { t in
+            t.column("id", .text).primaryKey()
+            t.column("name", .text).notNull()
+            t.column("transcript_provider", .text).notNull()
+            t.column("transcript_model", .text).notNull()
+            t.column("vad_mode", .text).notNull()
+            t.column("languages", .text).notNull()          // JSON
+            t.column("system_enabled", .boolean).notNull()
+            t.column("system_device", .text)
+            t.column("mic_enabled", .boolean).notNull()
+            t.column("mic_device", .text)
+            t.column("attendee_ids", .text).notNull()       // JSON
+            t.column("created_at", .text).notNull()
+        }
+    }
+
     return migrator
 }
