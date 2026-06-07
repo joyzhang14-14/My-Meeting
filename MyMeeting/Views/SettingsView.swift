@@ -165,15 +165,20 @@ struct ModelsSettingsTab: View {
         let isExpanded = expandedProvider == c.id
         VStack(spacing: 6) {
             HStack(spacing: 10) {
-                ConnectionIcon(conn: c, size: 24)
-                Text(c.name).foregroundStyle(enabled ? .primary : .secondary)
-                Spacer()
+                // 整行可点展开（图标+名+空白+箭头），点击范围大；Toggle 独立不触发展开。
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { expandedProvider = isExpanded ? nil : c.id }
                     if !isExpanded { Task { await loadProviderModels(c.id) } }
                 } label: {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }.buttonStyle(.plain).help(isExpanded ? "Hide models" : "Choose visible models")
+                    HStack(spacing: 10) {
+                        ConnectionIcon(conn: c, size: 24)
+                        Text(c.name).foregroundStyle(enabled ? .primary : .secondary)
+                        Spacer(minLength: 8)
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(isExpanded ? "Hide models" : "Choose visible models")
                 Toggle("", isOn: Binding(
                     get: { enabled },
                     set: { on in
