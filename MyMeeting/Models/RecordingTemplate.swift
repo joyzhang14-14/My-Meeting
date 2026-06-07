@@ -1,9 +1,9 @@
 import Foundation
 import GRDB
 
-/// 会议模板：一套可复用的录音配置预设。New Recording 一键套用（这场是 A&B、那场 C&D…）。
+/// 录音模板：一套可复用的录音配置预设。New Recording 一键套用（这场是 A&B、那场 C&D…）。
 /// languages / attendeeIds 以 JSON 存进 TEXT 列（GRDB 自动）。设备存 AudioDevice.id（"name|type"），nil=Default。
-struct MeetingTemplate: Codable, FetchableRecord, PersistableRecord, Identifiable, Sendable {
+struct RecordingTemplate: Codable, FetchableRecord, PersistableRecord, Identifiable, Sendable {
     var id: String
     var name: String
     var transcriptProvider: String      // transcript_provider
@@ -17,7 +17,7 @@ struct MeetingTemplate: Codable, FetchableRecord, PersistableRecord, Identifiabl
     var attendeeIds: [String]           // attendee_ids（训练好的声纹 id）
     var createdAt: String               // created_at
 
-    static let databaseTableName = "meeting_templates"
+    static let databaseTableName = "recording_templates"
     static let databaseColumnDecodingStrategy = DatabaseColumnDecodingStrategy.convertFromSnakeCase
     static let databaseColumnEncodingStrategy = DatabaseColumnEncodingStrategy.convertToSnakeCase
 

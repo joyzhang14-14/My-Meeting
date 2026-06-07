@@ -218,9 +218,9 @@ func makeMigrator() -> DatabaseMigrator {
         }
     }
 
-    // 16) meeting_templates 会议模板（可复用录音配置预设）
-    migrator.registerMigration("20260606050000_create_meeting_templates") { db in
-        try db.create(table: "meeting_templates") { t in
+    // 16) recording_templates 录音模板（可复用录音配置预设）
+    migrator.registerMigration("20260606050000_create_recording_templates") { db in
+        try db.create(table: "recording_templates") { t in
             t.column("id", .text).primaryKey()
             t.column("name", .text).notNull()
             t.column("transcript_provider", .text).notNull()
