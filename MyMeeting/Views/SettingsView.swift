@@ -208,19 +208,9 @@ struct ModelsSettingsTab: View {
     }
 
     private func loadProviderModels(_ id: String) async {
-        guard providerModelsCache[id] == nil else { return }
-        guard let kind = ProviderKind.from(id), let p = ProviderRegistry().provider(for: kind) else {
-            print("LOADMODELS \(id): guard FAILED (kind=\(String(describing: ProviderKind.from(id))))")
-            providerModelsCache[id] = []; return
-        }
-        do {
-            let r = try await p.listModels()
-            print("LOADMODELS \(id): count=\(r.count) -> \(r.map(\.id))")
-            providerModelsCache[id] = r
-        } catch {
-            print("LOADMODELS \(id): THREW \(error)")
-            providerModelsCache[id] = []
-        }
+        guard providerModelsCache[id] == nil, let kind = ProviderKind.from(id),
+              let p = ProviderRegistry().provider(for: kind) else { providerModelsCache[id] = []; return }
+        providerModelsCache[id] = (try? await p.listModels()) ?? []
     }
     private func toggleModel(_ key: String) {
         if disabledModels.contains(key) { disabledModels.remove(key) } else { disabledModels.insert(key) }
