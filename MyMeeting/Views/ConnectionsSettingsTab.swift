@@ -48,8 +48,12 @@ struct ConnectionsSettingsTab: View {
     @State private var connected: [String: Bool] = [:]
     @State private var keyDraft = ""
     @State private var endpointDraft = ""
-    @State private var saved = false
+    @State private var connecting: String?
+    @State private var connectError: String?
     @State private var backend = AudioBackendStore.shared.current
+
+    private static func cliConnected(_ id: String) -> Bool { UserDefaults.standard.bool(forKey: "conn.cli.\(id)") }
+    private static func setCLIConnected(_ id: String, _ v: Bool) { UserDefaults.standard.set(v, forKey: "conn.cli.\(id)") }
 
     static let summary: [Connection] = [
         Connection("claude-code", "Claude Code", symbol: "terminal.fill", accent: Color(red: 0.85, green: 0.46, blue: 0.21), kind: .cli),
@@ -60,7 +64,7 @@ struct ConnectionsSettingsTab: View {
         Connection("groq", "Groq", symbol: "bolt.fill", letter: "G", accent: Color(red: 0.95, green: 0.36, blue: 0.20), kind: .summaryKey),
         Connection("openrouter", "OpenRouter", symbol: "arrow.triangle.branch", letter: "OR", accent: Color(red: 0.40, green: 0.42, blue: 0.92), kind: .summaryKey),
         Connection("ollama", "Ollama", asset: "Ollama", accent: Color(white: 0.92), kind: .ollama),
-        Connection("custom-openai", "Custom OpenAI", symbol: "server.rack", accent: Color(white: 0.35), kind: .customOpenAI),
+        Connection("custom-openai", "Custom API", symbol: "server.rack", accent: Color(white: 0.35), kind: .customOpenAI),
     ]
     static let transcription: [Connection] = [
         Connection("elevenlabs", "ElevenLabs", symbol: "waveform", letter: "11", accent: Color(white: 0.10), kind: .transcriptKey),
@@ -120,31 +124,42 @@ struct ConnectionsSettingsTab: View {
 
     @ViewBuilder
     private func panel(_ c: Connection) -> some View {
+        let isConn = connected[c.id] == true
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 ConnectionIcon(conn: c, size: 20)
                 Text(c.name).font(.headline)
+                if isConn {
+                    Text("Connected").font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.green.opacity(0.18), in: Capsule()).foregroundStyle(.green)
+                }
                 Spacer()
                 Button { withAnimation { selectedId = nil } } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
             }
-            switch c.kind {
-            case .cli:
-                let ok = connected[c.id] == true
-                Text(ok ? "✓ Connected — uses your terminal login, no API key needed."
-                        : "Not found. Install the CLI and run \(c.id == "codex" ? "`codex login`" : "`claude login`") in Terminal, then re-check.")
-                    .font(.callout).foregroundStyle(ok ? .green : .orange)
-                Button("Re-check") { Task { await refreshConnected() } }.controlSize(.small)
-            case .summaryKey, .transcriptKey:
-                SecureField("API Key", text: $keyDraft)
-                saveRow { await saveKey(c) }
-            case .ollama:
-                TextField("Endpoint (default http://localhost:11434/v1)", text: $endpointDraft)
-                saveRow { await saveOllama() }
-            case .customOpenAI:
-                TextField("Endpoint (https://host/v1)", text: $endpointDraft)
-                SecureField("API Key", text: $keyDraft)
-                saveRow { await saveCustom() }
+            Text(description(c)).font(.caption).foregroundStyle(.secondary)
+            if let e = connectError { Text(e).font(.caption).foregroundStyle(.red) }
+
+            if isConn {
+                Button("Disconnect", role: .destructive) { Task { await disconnect(c) } }.controlSize(.small)
+            } else {
+                switch c.kind {
+                case .summaryKey, .transcriptKey: SecureField("API Key", text: $keyDraft)
+                case .ollama: TextField("Endpoint (default http://localhost:11434/v1)", text: $endpointDraft)
+                case .customOpenAI:
+                    TextField("Endpoint (https://host/v1)", text: $endpointDraft)
+                    SecureField("API Key", text: $keyDraft)
+                case .cli: EmptyView()
+                }
+                Button { Task { await connect(c) } } label: {
+                    HStack(spacing: 6) {
+                        if connecting == c.id { ProgressView().controlSize(.small) }
+                        else { Image(systemName: connectIcon(c)).font(.system(size: 11, weight: .semibold)) }
+                        Text(connectLabel(c))
+                    }
+                }
+                .buttonStyle(.borderedProminent).disabled(connecting != nil)
             }
         }
         .padding(14)
@@ -152,11 +167,25 @@ struct ConnectionsSettingsTab: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator.opacity(0.5)))
     }
 
-    @ViewBuilder
-    private func saveRow(_ action: @escaping () async -> Void) -> some View {
-        HStack {
-            Button("Save") { Task { await action(); saved = true; await refreshConnected() } }.buttonStyle(.borderedProminent)
-            if saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption) }
+    private func description(_ c: Connection) -> String {
+        switch c.kind {
+        case .cli: return c.id == "codex" ? "Sign in to Codex (opens your browser via `codex login`)."
+                                          : "Connect verifies Claude Code by sending it a test message (uses your terminal `claude login`)."
+        case .summaryKey, .transcriptKey: return "Paste your API key to connect."
+        case .ollama: return "Local Ollama server endpoint (no key needed)."
+        case .customOpenAI: return "Any OpenAI-compatible endpoint + API key."
+        }
+    }
+    private func connectLabel(_ c: Connection) -> String {
+        switch c.kind {
+        case .cli: return c.id == "codex" ? "Log in" : "Connect (send test message)"
+        default: return "Connect"
+        }
+    }
+    private func connectIcon(_ c: Connection) -> String {
+        switch c.kind {
+        case .cli: return c.id == "codex" ? "person.badge.key.fill" : "paperplane.fill"
+        default: return "link"
         }
     }
 
@@ -174,7 +203,7 @@ struct ConnectionsSettingsTab: View {
 
     private func select(_ c: Connection) {
         if selectedId == c.id { selectedId = nil; return }
-        selectedId = c.id; saved = false; keyDraft = ""; endpointDraft = ""
+        selectedId = c.id; connectError = nil; keyDraft = ""; endpointDraft = ""
         Task { await loadDraft(c) }
     }
 
@@ -190,27 +219,50 @@ struct ConnectionsSettingsTab: View {
         }
     }
 
-    private func saveKey(_ c: Connection) async {
+    private func connect(_ c: Connection) async {
+        connectError = nil; connecting = c.id; defer { connecting = nil }
         let repo = SettingsRepository(dbPool: model.dbPool)
-        guard !keyDraft.isEmpty else { return }
-        if c.kind == .transcriptKey { try? await repo.saveTranscriptApiKey(provider: c.id, apiKey: keyDraft) }
-        else { try? await repo.saveApiKey(provider: c.id, apiKey: keyDraft) }
+        switch c.kind {
+        case .cli:
+            let ok = c.id == "codex" ? await CodexProvider.login() : await ClaudeCodeProvider.verify()
+            if ok { Self.setCLIConnected(c.id, true) }
+            else { connectError = c.id == "codex" ? "Couldn't sign in. Run `codex login` in Terminal, then Connect again."
+                                                  : "Claude Code didn't respond. Run `claude login` in Terminal, then Connect again." }
+        case .summaryKey:
+            guard !keyDraft.isEmpty else { connectError = "Enter an API key."; return }
+            try? await repo.saveApiKey(provider: c.id, apiKey: keyDraft)
+        case .transcriptKey:
+            guard !keyDraft.isEmpty else { connectError = "Enter an API key."; return }
+            try? await repo.saveTranscriptApiKey(provider: c.id, apiKey: keyDraft)
+        case .ollama:
+            let e = endpointDraft.trimmingCharacters(in: .whitespaces)
+            ConfigStore.shared.update { $0.summary.ollamaEndpoint = e.isEmpty ? "http://localhost:11434/v1" : e }
+        case .customOpenAI:
+            guard !endpointDraft.isEmpty else { connectError = "Enter an endpoint."; return }
+            let existing = try? await repo.getCustomOpenAIConfig()
+            try? await repo.saveCustomOpenAIConfig(CustomOpenAIConfig(endpoint: endpointDraft, apiKey: keyDraft, model: existing?.model ?? "",
+                                                                      maxTokens: existing?.maxTokens, temperature: existing?.temperature, topP: existing?.topP))
+        }
+        await refreshConnected()
     }
-    private func saveOllama() async {
-        let e = endpointDraft.trimmingCharacters(in: .whitespaces)
-        ConfigStore.shared.update { $0.summary.ollamaEndpoint = e.isEmpty ? nil : e }
-    }
-    private func saveCustom() async {
+
+    private func disconnect(_ c: Connection) async {
         let repo = SettingsRepository(dbPool: model.dbPool)
-        let existing = try? await repo.getCustomOpenAIConfig()
-        try? await repo.saveCustomOpenAIConfig(CustomOpenAIConfig(endpoint: endpointDraft, apiKey: keyDraft, model: existing?.model ?? "",
-                                                                  maxTokens: existing?.maxTokens, temperature: existing?.temperature, topP: existing?.topP))
+        switch c.kind {
+        case .cli: Self.setCLIConnected(c.id, false)
+        case .summaryKey: try? await repo.saveApiKey(provider: c.id, apiKey: "")
+        case .transcriptKey: try? await repo.saveTranscriptApiKey(provider: c.id, apiKey: "")
+        case .ollama: ConfigStore.shared.update { $0.summary.ollamaEndpoint = nil }
+        case .customOpenAI: try? await repo.saveCustomOpenAIConfig(CustomOpenAIConfig(endpoint: "", apiKey: "", model: "", maxTokens: nil, temperature: nil, topP: nil))
+        }
+        keyDraft = ""; endpointDraft = ""; connectError = nil
+        await refreshConnected()
     }
 
     private func refreshConnected() async {
         var m: [String: Bool] = [:]
-        m["claude-code"] = await Task.detached { ClaudeCodeProvider.isInstalled }.value
-        m["codex"] = await Task.detached { CodexProvider.isInstalled }.value
+        m["claude-code"] = Self.cliConnected("claude-code")   // 用户显式 Connect 过（已验证）
+        m["codex"] = Self.cliConnected("codex")
         let repo = SettingsRepository(dbPool: model.dbPool)
         for c in Self.summary where c.kind == .summaryKey {
             let k = ((try? await repo.getApiKey(provider: c.id)) ?? nil) ?? ""

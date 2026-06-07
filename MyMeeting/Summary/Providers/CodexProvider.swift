@@ -13,6 +13,18 @@ struct CodexProvider: SummaryProvider {
     }
     static var isInstalled: Bool { binaryPath != nil }
 
+    /// Connect = 登录：运行 `codex login`（开浏览器走 OAuth，子进程等其完成）。退出 0 即成功。
+    static func login() async -> Bool {
+        guard let bin = binaryPath else { return false }
+        let ok = (try? await CLIProcess.run(binary: bin, args: ["login"], stdin: "", timeout: 300)) != nil
+        return ok
+    }
+    /// 验证是否已登录（codex login status / 退出码）。
+    static func verify() async -> Bool {
+        guard let bin = binaryPath else { return false }
+        return (try? await CLIProcess.run(binary: bin, args: ["login", "status"], stdin: "", timeout: 20)) != nil
+    }
+
     func listModels() async throws -> [LLMModelInfo] {
         ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5.2"].map { LLMModelInfo(id: $0) }
     }

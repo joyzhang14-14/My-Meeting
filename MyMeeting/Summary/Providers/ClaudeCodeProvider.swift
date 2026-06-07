@@ -12,6 +12,16 @@ struct ClaudeCodeProvider: SummaryProvider {
     }
     static var isInstalled: Bool { binaryPath != nil }
 
+    /// Connect 验证：给 Claude Code 发一条消息，能回就算连上（凭终端 `claude login`）。
+    static func verify() async -> Bool {
+        guard let bin = binaryPath else { return false }
+        let out = (try? await CLIProcess.run(
+            binary: bin,
+            args: ["--print", "--permission-mode", "bypassPermissions", "--model", "sonnet"],
+            stdin: "Reply with the single word: OK", timeout: 60)) ?? ""
+        return !out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     func listModels() async throws -> [LLMModelInfo] {
         [LLMModelInfo(id: "sonnet", displayName: "Claude Sonnet (latest)"),
          LLMModelInfo(id: "opus", displayName: "Claude Opus (latest)"),
