@@ -1,5 +1,6 @@
 import SwiftUI
 import GRDB
+import UniformTypeIdentifiers
 
 /// Templates 主页（录音从模板开始）：列出模板，每个可 Start / Edit / Delete；右上 Create 弹出编辑器。
 struct TemplatesPage: View {
@@ -9,6 +10,12 @@ struct TemplatesPage: View {
     @State private var observation: AnyDatabaseCancellable?
     @State private var showEditor = false
     @State private var editTarget: RecordingTemplate?   // nil + showEditor → 新建
+    @State private var showImporter = false
+    @State private var pendingImport: PendingImport?
+
+    private var audioTypes: [UTType] {
+        BatchTranscriptionConstants.audioExtensions.compactMap { UTType(filenameExtension: $0) } + [.audio]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +25,10 @@ struct TemplatesPage: View {
                     Text("Pick a template to start recording, or create one.").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if BetaFeatures.importAndRetranscribe {
+                    Button { showImporter = true } label: { Label("Import audio", systemImage: "square.and.arrow.down") }
+                        .buttonStyle(.bordered).disabled(model.importing)
+                }
                 Button { editTarget = nil; showEditor = true } label: { Label("Create template", systemImage: "plus") }
                     .buttonStyle(.borderedProminent)
             }.padding(20)
@@ -43,6 +54,10 @@ struct TemplatesPage: View {
         .sheet(isPresented: $showEditor) {
             TemplateEditorView(editing: editTarget) { await reload() }.environment(model)
         }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: audioTypes) { result in
+            if case .success(let url) = result { pendingImport = PendingImport(url: url) }
+        }
+        .sheet(item: $pendingImport) { p in ImportAudioDialog(pending: p).environment(model) }
     }
 
     private func row(_ t: RecordingTemplate) -> some View {
