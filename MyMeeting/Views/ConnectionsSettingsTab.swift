@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import GRDB
 
 /// 一个可连接的供应商（仿 My-Portrait Integration）。
 struct Connection: Identifiable, Hashable {
