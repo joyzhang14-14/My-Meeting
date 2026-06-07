@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// 录音卡片：模板栏（套用已存模板 + 存为模板）。
+struct RecordingTemplateBar: View {
+    @Environment(AppModel.self) private var model
+    @State private var templates: [RecordingTemplate] = []
+    @State private var showSave = false
+    @State private var saveName = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "rectangle.stack").foregroundStyle(.secondary).frame(width: 18)
+            Menu {
+                if templates.isEmpty {
+                    Text("No templates yet")
+                } else {
+                    ForEach(templates) { t in
+                        Button(t.name) { Task { await model.applyTemplate(t) } }
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(templates.isEmpty ? "Templates" : "Apply template").font(.caption)
+                    Image(systemName: "chevron.down").font(.system(size: 9))
+                }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            Spacer()
+            Button { saveName = ""; showSave = true } label: { Label("Save as template", systemImage: "plus") }
+                .font(.caption).buttonStyle(.bordered).controlSize(.small)
+        }
+        .task { templates = await model.recordingTemplates() }
+        .alert("Save as template", isPresented: $showSave) {
+            TextField("Template name (e.g. Standup A&B)", text: $saveName)
+            Button("Save") {
+                let n = saveName
+                Task { await model.saveAsTemplate(name: n); templates = await model.recordingTemplates() }
+            }.disabled(saveName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Saves the current engine, languages, audio sources and attendees as a reusable preset.") }
+    }
+}
+
+/// 录音卡片：转写引擎 + 模型 + 语音检测（写 ConfigStore，与原 Engine 设置一致）。
+struct TranscriptEngineSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var provider = ConfigStore.snapshot.transcription.provider
+    @State private var modelId = ConfigStore.snapshot.transcription.model
+    @State private var vad = ConfigStore.snapshot.transcription.vadMode
+
+    private let providers: [(id: String, label: String)] = [
+        ("parakeet", "Parakeet (fast, multilingual)"),
+        ("qwen3-asr", "Qwen3-ASR (best for Chinese)"),
+        ("localWhisper", "Whisper"),
+        ("elevenlabs", "ElevenLabs (cloud)"),
+        ("assemblyai", "AssemblyAI (cloud)"),
+        ("deepgram", "Deepgram (cloud)"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Transcription engine").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: "waveform.badge.mic").foregroundStyle(.secondary).frame(width: 18)
+                Picker("", selection: $provider) {
+                    ForEach(providers, id: \.id) { Text($0.label).tag($0.id) }
+                }.labelsHidden()
+                Picker("", selection: $modelId) {
+                    ForEach(Self.models(provider), id: \.id) { Text($0.label).tag($0.id) }
+                }.labelsHidden()
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "scissors").foregroundStyle(.secondary).frame(width: 18)
+                Picker("", selection: $vad) {
+                    Text("Energy (fast)").tag("rms")
+                    Text("Silero (filters music)").tag("silero")
+                }.labelsHidden().fixedSize()
+                Spacer()
+            }
+        }
+        .onChange(of: provider) { _, p in
+            modelId = Self.defaultModel(p)
+            model.setTranscriptProvider(p)
+            persist()
+        }
+        .onChange(of: modelId) { _, _ in persist() }
+        .onChange(of: vad) { _, v in ConfigStore.shared.update { $0.transcription.vadMode = v } }
+        // 套用模板时 model.transcriptProvider 变 → 同步选择器显示
+        .onChange(of: model.transcriptProvider) { _, p in
+            if p != provider { provider = p }
+            modelId = ConfigStore.snapshot.transcription.model
+            vad = ConfigStore.snapshot.transcription.vadMode
+        }
+    }
+
+    private func persist() {
+        let p = provider, m = modelId
+        Task { try? await SettingsRepository(dbPool: model.dbPool).saveTranscriptConfig(provider: p, model: m); await model.refreshModelReady() }
+    }
+
+    static func defaultModel(_ provider: String) -> String {
+        switch provider {
+        case "localWhisper": return AppConstants.defaultWhisperModel
+        case "qwen3-asr": return QwenEngine.defaultModelId
+        case "parakeet": return AppConstants.defaultParakeetModel
+        default: return models(provider).first?.id ?? provider
+        }
+    }
+
+    static func models(_ provider: String) -> [TxModelOption] {
+        switch provider {
+        case "localWhisper": return whisperModelCatalog.map { TxModelOption(id: $0.variant, label: "\($0.displayName) · \($0.sizeMB) MB") }
+        case "parakeet": return ParakeetModelCatalog.catalog.map { TxModelOption(id: $0.name, label: "\($0.name) · \($0.sizeMB) MB") }
+        case "qwen3-asr": return QwenEngine.catalog.map { TxModelOption(id: $0.id, label: "\($0.label) · \($0.sizeMB) MB") }
+        case "deepgram": return [TxModelOption(id: "nova-3", label: "Nova-3"), TxModelOption(id: "nova-2", label: "Nova-2")]
+        case "elevenlabs": return [TxModelOption(id: "scribe_v1", label: "Scribe v1"), TxModelOption(id: "scribe_v2_realtime", label: "Scribe v2 Realtime")]
+        case "assemblyai": return [TxModelOption(id: "universal-streaming", label: "Universal Streaming"),
+                                   TxModelOption(id: "universal-streaming-multilingual", label: "Universal Streaming · Multilingual")]
+        default: return []
+        }
+    }
+}

@@ -87,7 +87,9 @@ struct RecordingHomeView: View {
                 VStack(spacing: 12) {
                     TextField("Meeting name (optional)", text: $meetingName)
                         .textFieldStyle(.roundedBorder)
+                    RecordingTemplateBar()
                     DeviceSelectionView()
+                    TranscriptEngineSection()
                     languageSelector
                     if !enrolled.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {

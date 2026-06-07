@@ -39,6 +39,8 @@ final class AppModel {
     var selectedMic: AudioDevice?       // UI-REC-01；nil=默认
     var selectedSystem: AudioDevice?
     var expectedSpeakerIDs: Set<String> = []   // 会前选的预期与会者（声纹 id），空=匹配全部已录
+    var micEnabled = true                       // 录麦克风（false=Off，只录系统声音）
+    var systemEnabled = true                    // 录系统声音（false=Off，只录麦克风）
 
     // 瞬时状态
     var statusMessage: String?
@@ -405,6 +407,53 @@ final class AppModel {
             let mid = meetingID, name = to
             Task { try? await self.speakerService.enrollFromMeeting(meetingID: mid, label: name, name: name, dbPool: self.dbPool) }
         }
+    }
+
+    // MARK: - 录音模板（可复用配置预设）
+
+    func recordingTemplates() async -> [RecordingTemplate] {
+        (try? await RecordingTemplateRepository(dbPool: dbPool).all()) ?? []
+    }
+
+    /// 套用模板：转写引擎/模型/VAD/语言/设备/开关/参会人一次性写入当前选择。
+    func applyTemplate(_ t: RecordingTemplate) async {
+        setTranscriptProvider(t.transcriptProvider)                       // 更新 model.transcriptProvider（卡片引擎区据此同步）
+        ConfigStore.shared.update { $0.transcription.model = t.transcriptModel; $0.transcription.vadMode = t.vadMode }
+        try? await SettingsRepository(dbPool: dbPool).saveTranscriptConfig(provider: t.transcriptProvider, model: t.transcriptModel)
+        setLanguages(t.languages)
+        selectedMic = t.micDevice.flatMap { AudioDevice(id: $0) }
+        selectedSystem = t.systemDevice.flatMap { AudioDevice(id: $0) }
+        micEnabled = t.micEnabled
+        systemEnabled = t.systemEnabled
+        expectedSpeakerIDs = Set(t.attendeeIds)
+        await refreshModelReady()
+    }
+
+    /// 把当前选择存成模板。
+    func saveAsTemplate(name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        let cfg = ConfigStore.snapshot.transcription
+        let t = RecordingTemplate(
+            name: trimmed,
+            transcriptProvider: transcriptProvider,
+            transcriptModel: cfg.model,
+            vadMode: cfg.vadMode,
+            languages: selectedLanguages,
+            systemEnabled: systemEnabled,
+            systemDevice: selectedSystem?.id,
+            micEnabled: micEnabled,
+            micDevice: selectedMic?.id,
+            attendeeIds: Array(expectedSpeakerIDs),
+            createdAt: ISO8601DateFormatter().string(from: Date()))
+        try? await RecordingTemplateRepository(dbPool: dbPool).upsert(t)
+    }
+
+    func deleteTemplate(id: String) async {
+        try? await RecordingTemplateRepository(dbPool: dbPool).delete(id: id)
+    }
+    func renameTemplate(id: String, name: String) async {
+        try? await RecordingTemplateRepository(dbPool: dbPool).rename(id: id, name: name)
     }
 
     // MARK: - 声纹库（训练 / 建档）

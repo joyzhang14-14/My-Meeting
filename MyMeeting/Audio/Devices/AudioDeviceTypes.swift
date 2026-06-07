@@ -20,6 +20,14 @@ struct AudioDevice: Codable, Hashable, Sendable, Identifiable, CustomStringConve
         self.deviceType = deviceType
     }
 
+    /// 从 id（"name|Input"/"name|Output"）还原（模板存设备用）。name 含 "|" 时按最后一个分隔。
+    init?(id: String) {
+        guard let i = id.lastIndex(of: "|") else { return nil }
+        let n = String(id[..<i]), t = String(id[id.index(after: i)...])
+        guard !n.isEmpty, let dt = DeviceType(rawValue: t) else { return nil }
+        self.name = n; self.deviceType = dt
+    }
+
     /// 从带后缀字符串解析（照抄原 from_name 的微妙不对称：判断用 lowercased，去后缀用原始常量）。
     init(fromName name: String) throws {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
