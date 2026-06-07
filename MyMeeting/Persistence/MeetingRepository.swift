@@ -60,6 +60,13 @@ struct MeetingRepository: Sendable {
         }
     }
 
+    /// 回填 meeting 的来源模板名（导入用模板时）。
+    func setTemplateName(id meetingID: String, name: String) async throws {
+        try await dbPool.write { db in
+            try db.execute(sql: "UPDATE meetings SET template_name = :n WHERE id = :id", arguments: ["n": name, "id": meetingID])
+        }
+    }
+
     /// 同时改 meetings.title 与 transcript_chunks.meeting_name（保持冗余同步）；不存在返回 false。
     func updateMeetingName(id meetingID: String, newTitle: String) async throws -> Bool {
         let now = isoNow()

@@ -365,10 +365,12 @@ final class AppModel {
                 progress: { pct, msg in
                     Task { @MainActor in self.importProgress = Double(pct) / 100; self.statusMessage = msg }
                 })
+            if let tn = pendingTemplateName { try? await MeetingRepository(dbPool: dbPool).setTemplateName(id: mid, name: tn) }
             openMeeting(mid)
         } catch {
             errorMessage = "Import failed: \(error.localizedDescription)"
         }
+        pendingTemplateName = nil
     }
 
     /// 重转录已有会议（§8.5）：用当前 provider + 指定语言对 audio.caf 重转并覆盖。

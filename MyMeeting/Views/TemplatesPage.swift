@@ -29,7 +29,6 @@ struct TemplatesPage: View {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(templates) { t in templateCard(t) }
                     createCard
-                    if BetaFeatures.importAndRetranscribe { importCard }
                 }
             }
             .padding(24)
@@ -66,9 +65,16 @@ struct TemplatesPage: View {
             }
             .buttonStyle(.borderedProminent).tint(.red).controlSize(.small)
             .disabled(model.startingRecording)
+            if BetaFeatures.importAndRetranscribe {
+                // 用这套模板设置转写一个已有文件（也是按预设转写）
+                Button { Task { await model.applyTemplate(t); model.pendingTemplateName = t.name; showImporter = true } } label: {
+                    Label("Import audio", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).controlSize(.small).disabled(model.importing)
+            }
         }
         .padding(14)
-        .frame(height: 160, alignment: .top)
+        .frame(height: 190, alignment: .top)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.separator.opacity(0.5)))
     }
@@ -79,27 +85,12 @@ struct TemplatesPage: View {
                 Image(systemName: "plus.circle.fill").font(.largeTitle).foregroundStyle(.tint)
                 Text("New template").font(.headline)
             }
-            .frame(maxWidth: .infinity).frame(height: 160)
+            .frame(maxWidth: .infinity).frame(height: 190)
             .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6])).foregroundStyle(.separator))
         }
         .buttonStyle(.plain)
-    }
-
-    private var importCard: some View {
-        Button { showImporter = true } label: {
-            VStack(spacing: 8) {
-                Image(systemName: "square.and.arrow.down").font(.largeTitle).foregroundStyle(.secondary)
-                Text("Import audio").font(.headline)
-                Text("Transcribe an existing file").font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity).frame(height: 160)
-            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6])).foregroundStyle(.separator))
-        }
-        .buttonStyle(.plain).disabled(model.importing)
     }
 
     // MARK: - 数据
