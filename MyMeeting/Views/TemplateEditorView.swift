@@ -92,7 +92,7 @@ struct TemplateEditorView: View {
                 HStack {
                     Text("AI model").font(.caption).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
                     Picker("", selection: $sumProvider) {
-                        ForEach(summaryProviders, id: \.self) { Text(sumProviderLabel($0)).tag($0) }
+                        ForEach(summaryProviders.filter { !ConfigStore.snapshot.summary.disabledProviders.contains($0) }, id: \.self) { Text(sumProviderLabel($0)).tag($0) }
                     }.labelsHidden().fixedSize()
                     Picker("", selection: $sumModel) {
                         if sumModels.isEmpty { Text(sumModel.isEmpty ? "Default" : sumModel).tag(sumModel) }

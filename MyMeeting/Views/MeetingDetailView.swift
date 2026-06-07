@@ -350,7 +350,7 @@ struct MeetingDetailView: View {
                     HStack {
                         Text("AI model").font(.caption).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
                         Picker("", selection: $sumGenProvider) {
-                            ForEach(summaryProviders, id: \.self) { Text(sumProviderLabel($0)).tag($0) }
+                            ForEach(summaryProviders.filter { !ConfigStore.snapshot.summary.disabledProviders.contains($0) }, id: \.self) { Text(sumProviderLabel($0)).tag($0) }
                         }.labelsHidden().fixedSize()
                         Picker("", selection: $sumGenModel) {
                             if sumGenModels.isEmpty { Text(sumGenModel.isEmpty ? "Default" : sumGenModel).tag(sumGenModel) }

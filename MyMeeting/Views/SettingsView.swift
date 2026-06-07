@@ -74,9 +74,28 @@ struct ModelsSettingsTab: View {
     @State private var qwenReady: [String: Bool] = [:]
     @State private var diarizationReady = false
     @State private var onnxReady: [String: Bool] = [:]   // ONNX 说话人模型 per-choice 就绪
+    @State private var disabledProviders: Set<String> = []   // 禁用的 AI provider（从 Summary picker 隐藏）
 
     var body: some View {
         Form {
+            SwiftUI.Section {
+                ForEach(ConnectionsSettingsTab.summary) { c in
+                    HStack(spacing: 10) {
+                        ConnectionIcon(conn: c, size: 24)
+                        Text(c.name)
+                        Spacer()
+                        Toggle("", isOn: Binding(
+                            get: { !disabledProviders.contains(c.id) },
+                            set: { on in
+                                if on { disabledProviders.remove(c.id) } else { disabledProviders.insert(c.id) }
+                                let d = Array(disabledProviders)
+                                ConfigStore.shared.update { $0.summary.disabledProviders = d }
+                            })).labelsHidden()
+                    }
+                }
+            } header: { Text("AI Providers") }
+              footer: { Text("Turn a provider off to hide it from the per-meeting Summary picker (it stays connected). Connect providers in Settings → Connections.") }
+
             SwiftUI.Section("Qwen3-ASR Models (best for Chinese)") {
                 ForEach(Array(QwenEngine.catalog.enumerated()), id: \.offset) { _, m in
                     row(name: m.id, label: m.label, desc: "MLX · Chinese / mixed Chinese-English", sizeMB: m.sizeMB,
@@ -200,6 +219,7 @@ struct ModelsSettingsTab: View {
         var o: [String: Bool] = [:]
         for opt in SpeakerOnnxModel.embeddingOptions { o[opt.id] = OnnxDiarizationService.isDownloaded(choice: opt.id) }
         onnxReady = o
+        disabledProviders = Set(ConfigStore.snapshot.summary.disabledProviders)
     }
 
     private func download(_ name: String, kind: Kind) {

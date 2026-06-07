@@ -90,6 +90,7 @@ struct Config: Codable, Sendable, Equatable {
         var whisperModel = "large-v3"
         var ollamaEndpoint: String?
         var customOpenAI: CustomOpenAI?
+        var disabledProviders: [String] = []   // 在 Models 页禁用的 AI provider（从 Summary picker 隐藏，不断连接）
         init() {}
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self); let def = Self()
@@ -98,6 +99,7 @@ struct Config: Codable, Sendable, Equatable {
             whisperModel = try c.decodeIfPresent(String.self, forKey: .whisperModel) ?? def.whisperModel
             ollamaEndpoint = try c.decodeIfPresent(String.self, forKey: .ollamaEndpoint)
             customOpenAI = try c.decodeIfPresent(CustomOpenAI.self, forKey: .customOpenAI)
+            disabledProviders = try c.decodeIfPresent([String].self, forKey: .disabledProviders) ?? def.disabledProviders
         }
     }
 
