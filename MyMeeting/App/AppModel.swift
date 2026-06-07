@@ -282,18 +282,26 @@ final class AppModel {
         startingRecording = true
         defer { startingRecording = false }
         errorMessage = nil
-        guard await PermissionService.requestMicrophone() else {
-            errorMessage = "Microphone permission required. Please allow My Meeting in System Settings → Privacy & Security → Microphone."
+        guard micEnabled || systemEnabled else {
+            errorMessage = "Both microphone and system audio are off — enable at least one source."
             return
         }
-        _ = await PermissionService.requestScreenRecording()
+        if micEnabled {   // 只录系统声音时不需要麦克风权限
+            guard await PermissionService.requestMicrophone() else {
+                errorMessage = "Microphone permission required. Please allow My Meeting in System Settings → Privacy & Security → Microphone."
+                return
+            }
+        }
+        if systemEnabled { _ = await PermissionService.requestScreenRecording() }
         guard await transcription.isModelAvailable() else {
             errorMessage = "No transcription model downloaded yet. Please download a model in Settings → Models."
             return
         }
         let (lang, task) = resolveTranscriptionLanguage(languagePreference)
         do {
-            try await recordingManager.start(mic: selectedMic, system: selectedSystem, meetingName: meetingName, language: lang, task: task)
+            try await recordingManager.start(mic: selectedMic, system: selectedSystem,
+                                             micEnabled: micEnabled, systemEnabled: systemEnabled,
+                                             meetingName: meetingName, language: lang, task: task)
             await notifications.showRecordingStarted(meetingName: meetingName)
             analytics.trackRecordingStarted()
         } catch {

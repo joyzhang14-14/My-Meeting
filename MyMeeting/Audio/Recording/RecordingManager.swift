@@ -33,8 +33,8 @@ actor RecordingManager {
 
     // MARK: - start
 
-    func start(mic: AudioDevice?, system: AudioDevice?, meetingName: String?,
-               language: String? = nil, task: TranscriptionTask = .transcribe) async throws {
+    func start(mic: AudioDevice?, system: AudioDevice?, micEnabled: Bool = true, systemEnabled: Bool = true,
+               meetingName: String?, language: String? = nil, task: TranscriptionTask = .transcribe) async throws {
         guard await !state.isRecording else { throw AudioError.configurationError }
         activeLanguage = language
         activeTask = task
@@ -50,25 +50,29 @@ actor RecordingManager {
         let prefs = RecordingPreferences.load()
         let deviceService = AudioDeviceService()
 
-        // 设备解析（蓝牙回退）
+        // 设备解析（蓝牙回退）。micEnabled/systemEnabled=false → 该源为 Off（nil），不录。
         let (fbMic, fbSys) = (try? DeviceFallback().safeRecordingDevices()) ?? (nil, nil)
-        let micDevice = mic
-            ?? prefs.preferredMicDevice.flatMap { name in (try? deviceService.availableDevices())?.first { $0.name == name && $0.deviceType == .input } }
-            ?? fbMic
-            ?? (try? DefaultDevices.defaultInputDevice())
-        guard let micDevice else { throw AudioError.configurationError }
-        let sysDevice = system
-            ?? prefs.preferredSystemDevice.flatMap { name in (try? deviceService.availableDevices())?.first { $0.name == name && $0.deviceType == .output } }
-            ?? fbSys
+        let micDevice: AudioDevice? = micEnabled
+            ? (mic
+                ?? prefs.preferredMicDevice.flatMap { name in (try? deviceService.availableDevices())?.first { $0.name == name && $0.deviceType == .input } }
+                ?? fbMic
+                ?? (try? DefaultDevices.defaultInputDevice()))
+            : nil
+        let sysDevice: AudioDevice? = systemEnabled
+            ? (system
+                ?? prefs.preferredSystemDevice.flatMap { name in (try? deviceService.availableDevices())?.first { $0.name == name && $0.deviceType == .output } }
+                ?? fbSys)
+            : nil
+        guard micDevice != nil || sysDevice != nil else { throw AudioError.configurationError }   // 至少一个声源
 
         let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let effectiveName = meetingName ?? "Meeting \(df.string(from: Date()))"
         await saver.setMeetingName(effectiveName)
 
-        let micKind = InputDeviceKind.detect(deviceName: micDevice.name, bufferSize: 512, sampleRate: 48_000)
+        let micKind = micDevice.map { InputDeviceKind.detect(deviceName: $0.name, bufferSize: 512, sampleRate: 48_000) } ?? .unknown
         let sysName = sysDevice?.name ?? "No System Audio"
         let sysKind = sysDevice.map { InputDeviceKind.detect(deviceName: $0.name, bufferSize: 512, sampleRate: 48_000) } ?? .unknown
-        await saver.setDeviceInfo(mic: micDevice.name, system: sysDevice?.name)
+        await saver.setDeviceInfo(mic: micDevice?.name, system: sysDevice?.name)
 
         // 录音落盘通道（录音路径写入端）
         let recordingContinuation = try await saver.startAccumulation(autoSave: prefs.autoSave)
@@ -78,7 +82,7 @@ actor RecordingManager {
         await state.setAudioContinuation(txContinuation)
 
         try await state.startRecording()
-        await state.setMicrophoneDevice(micDevice)
+        if let micDevice { await state.setMicrophoneDevice(micDevice) }
         if let sysDevice { await state.setSystemDevice(sysDevice) }
 
         let model = stateModel
@@ -92,13 +96,14 @@ actor RecordingManager {
             targetChunkDurationMs: 0,
             sampleRate: Self.pipelineSampleRate,
             recordingContinuation: recordingContinuation,
-            micDeviceName: micDevice.name, micDeviceKind: micKind,
+            micDeviceName: micDevice?.name ?? "No Microphone", micDeviceKind: micKind,
             systemDeviceName: sysName, systemDeviceKind: sysKind)
 
         try? await Task.sleep(for: .milliseconds(50))
 
         // 启动捕获（送原始块给管线）
-        try await captureService.startStreams(mic: micDevice, system: sysDevice, sink: pipelineInput)
+        try await captureService.startStreams(mic: micDevice, system: sysDevice,
+                                              micEnabled: micEnabled, systemEnabled: systemEnabled, sink: pipelineInput)
 
         // 热插拔监控（失败仅 warn）
         let monitor = AudioDeviceMonitor()
