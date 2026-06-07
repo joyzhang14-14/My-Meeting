@@ -91,6 +91,7 @@ struct Config: Codable, Sendable, Equatable {
         var ollamaEndpoint: String?
         var customOpenAI: CustomOpenAI?
         var disabledProviders: [String] = []   // 在 Models 页禁用的 AI provider（从 Summary picker 隐藏，不断连接）
+        var disabledModels: [String] = []      // 禁用的具体模型，条目 "provider|model"（从 Summary model picker 隐藏）
         init() {}
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self); let def = Self()
@@ -100,6 +101,7 @@ struct Config: Codable, Sendable, Equatable {
             ollamaEndpoint = try c.decodeIfPresent(String.self, forKey: .ollamaEndpoint)
             customOpenAI = try c.decodeIfPresent(CustomOpenAI.self, forKey: .customOpenAI)
             disabledProviders = try c.decodeIfPresent([String].self, forKey: .disabledProviders) ?? def.disabledProviders
+            disabledModels = try c.decodeIfPresent([String].self, forKey: .disabledModels) ?? def.disabledModels
         }
     }
 

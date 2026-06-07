@@ -488,7 +488,8 @@ struct MeetingDetailView: View {
     private func loadSumModels() async {
         guard !sumGenProvider.isEmpty, let kind = ProviderKind.from(sumGenProvider),
               let p = ProviderRegistry().provider(for: kind) else { sumGenModels = []; return }
-        let models = (try? await p.listModels()) ?? []
+        let disabled = ConfigStore.snapshot.summary.disabledModels
+        let models = ((try? await p.listModels()) ?? []).filter { !disabled.contains("\(sumGenProvider)|\($0.id)") }
         sumGenModels = models
         // 当前 model 不属于这个 provider（换了 provider 或列表拉不到）→ 取首个，没有则清空显示 Default
         if !models.contains(where: { $0.id == sumGenModel }) { sumGenModel = models.first?.id ?? "" }

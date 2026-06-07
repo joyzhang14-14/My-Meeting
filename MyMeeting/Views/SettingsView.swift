@@ -75,26 +75,23 @@ struct ModelsSettingsTab: View {
     @State private var diarizationReady = false
     @State private var onnxReady: [String: Bool] = [:]   // ONNX 说话人模型 per-choice 就绪
     @State private var disabledProviders: Set<String> = []   // 禁用的 AI provider（从 Summary picker 隐藏）
+    @State private var connectedProviders: [String: Bool] = [:]   // 已连接的 provider（仅这些显示）
+    @State private var disabledModels: Set<String> = []      // 禁用的具体模型 "provider|model"
+    @State private var expandedProvider: String?
+    @State private var providerModelsCache: [String: [LLMModelInfo]] = [:]
 
     var body: some View {
         Form {
             SwiftUI.Section {
-                ForEach(ConnectionsSettingsTab.summary) { c in
-                    HStack(spacing: 10) {
-                        ConnectionIcon(conn: c, size: 24)
-                        Text(c.name)
-                        Spacer()
-                        Toggle("", isOn: Binding(
-                            get: { !disabledProviders.contains(c.id) },
-                            set: { on in
-                                if on { disabledProviders.remove(c.id) } else { disabledProviders.insert(c.id) }
-                                let d = Array(disabledProviders)
-                                ConfigStore.shared.update { $0.summary.disabledProviders = d }
-                            })).labelsHidden()
-                    }
+                let conn = ConnectionsSettingsTab.summary.filter { connectedProviders[$0.id] == true }
+                if conn.isEmpty {
+                    Text("No connected providers yet. Connect one in Settings → Connections.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(conn) { c in aiProviderRow(c) }
                 }
             } header: { Text("AI Providers") }
-              footer: { Text("Turn a provider off to hide it from the per-meeting Summary picker (it stays connected). Connect providers in Settings → Connections.") }
+              footer: { Text("Only connected providers show here. Toggle a provider, or expand it to enable/disable individual models — this controls what appears in the Summary picker (doesn't disconnect).") }
 
             SwiftUI.Section("Qwen3-ASR Models (best for Chinese)") {
                 ForEach(Array(QwenEngine.catalog.enumerated()), id: \.offset) { _, m in
@@ -160,6 +157,66 @@ struct ModelsSettingsTab: View {
         .task { await refresh() }
     }
 
+    // MARK: - AI Provider 行 + 模型多选
+
+    @ViewBuilder
+    private func aiProviderRow(_ c: Connection) -> some View {
+        let enabled = !disabledProviders.contains(c.id)
+        let isExpanded = expandedProvider == c.id
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                ConnectionIcon(conn: c, size: 24)
+                Text(c.name).foregroundStyle(enabled ? .primary : .secondary)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) { expandedProvider = isExpanded ? nil : c.id }
+                    if !isExpanded { Task { await loadProviderModels(c.id) } }
+                } label: {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }.buttonStyle(.plain).help(isExpanded ? "Hide models" : "Choose visible models")
+                Toggle("", isOn: Binding(
+                    get: { enabled },
+                    set: { on in
+                        if on { disabledProviders.remove(c.id) } else { disabledProviders.insert(c.id) }
+                        let d = Array(disabledProviders); ConfigStore.shared.update { $0.summary.disabledProviders = d }
+                    })).labelsHidden()
+            }
+            if isExpanded { modelChecklist(c) }
+        }
+    }
+
+    @ViewBuilder
+    private func modelChecklist(_ c: Connection) -> some View {
+        let models = providerModelsCache[c.id]
+        VStack(alignment: .leading, spacing: 2) {
+            if models == nil { Text("Loading models…").font(.caption2).foregroundStyle(.secondary) }
+            else if models!.isEmpty { Text("No models listed (uses provider default).").font(.caption2).foregroundStyle(.secondary) }
+            else {
+                ForEach(models!) { m in
+                    let key = "\(c.id)|\(m.id)"
+                    let on = !disabledModels.contains(key)
+                    Button { toggleModel(key) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? Color.accentColor : .secondary)
+                            Text(m.displayName ?? m.id).font(.caption.monospaced()).foregroundStyle(on ? .primary : .secondary)
+                            Spacer()
+                        }.contentShape(Rectangle()).padding(.vertical, 2)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }.padding(.leading, 34)
+    }
+
+    private func loadProviderModels(_ id: String) async {
+        guard providerModelsCache[id] == nil, let kind = ProviderKind.from(id),
+              let p = ProviderRegistry().provider(for: kind) else { providerModelsCache[id] = []; return }
+        providerModelsCache[id] = (try? await p.listModels()) ?? []
+    }
+    private func toggleModel(_ key: String) {
+        if disabledModels.contains(key) { disabledModels.remove(key) } else { disabledModels.insert(key) }
+        let d = Array(disabledModels); ConfigStore.shared.update { $0.summary.disabledModels = d }
+    }
+
     private func downloadOnnx(_ choice: String) {
         let key = "onnx-\(choice)"; dl.progress[key] = 0
         let state = dl
@@ -220,6 +277,8 @@ struct ModelsSettingsTab: View {
         for opt in SpeakerOnnxModel.embeddingOptions { o[opt.id] = OnnxDiarizationService.isDownloaded(choice: opt.id) }
         onnxReady = o
         disabledProviders = Set(ConfigStore.snapshot.summary.disabledProviders)
+        disabledModels = Set(ConfigStore.snapshot.summary.disabledModels)
+        connectedProviders = await ConnectionsSettingsTab.computeConnected(dbPool: model.dbPool)
     }
 
     private func download(_ name: String, kind: Kind) {

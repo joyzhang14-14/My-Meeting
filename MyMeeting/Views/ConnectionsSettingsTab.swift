@@ -260,20 +260,25 @@ struct ConnectionsSettingsTab: View {
     }
 
     private func refreshConnected() async {
+        connected = await Self.computeConnected(dbPool: model.dbPool)
+    }
+
+    /// 各供应商是否已连接（CLI=显式连过；API=有 key；ollama/custom=有 endpoint/key）。供 Models 页复用。
+    static func computeConnected(dbPool: DatabasePool) async -> [String: Bool] {
         var m: [String: Bool] = [:]
-        m["claude-code"] = Self.cliConnected("claude-code")   // 用户显式 Connect 过（已验证）
-        m["codex"] = Self.cliConnected("codex")
-        let repo = SettingsRepository(dbPool: model.dbPool)
-        for c in Self.summary where c.kind == .summaryKey {
+        m["claude-code"] = cliConnected("claude-code")
+        m["codex"] = cliConnected("codex")
+        let repo = SettingsRepository(dbPool: dbPool)
+        for c in summary where c.kind == .summaryKey {
             let k = ((try? await repo.getApiKey(provider: c.id)) ?? nil) ?? ""
             m[c.id] = !k.isEmpty
         }
-        for c in Self.transcription {
+        for c in transcription {
             let k = ((try? await repo.getTranscriptApiKey(provider: c.id)) ?? nil) ?? ""
             m[c.id] = !k.isEmpty
         }
         if let cfg = try? await repo.getCustomOpenAIConfig() { m["custom-openai"] = !cfg.apiKey.isEmpty || !cfg.endpoint.isEmpty }
         m["ollama"] = !(ConfigStore.snapshot.summary.ollamaEndpoint ?? "").isEmpty
-        connected = m
+        return m
     }
 }

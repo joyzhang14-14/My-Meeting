@@ -146,7 +146,8 @@ struct TemplateEditorView: View {
     private func loadSumModels() async {
         guard !sumProvider.isEmpty, let kind = ProviderKind.from(sumProvider),
               let p = ProviderRegistry().provider(for: kind) else { sumModels = []; return }
-        let models = (try? await p.listModels()) ?? []
+        let disabled = ConfigStore.snapshot.summary.disabledModels
+        let models = ((try? await p.listModels()) ?? []).filter { !disabled.contains("\(sumProvider)|\($0.id)") }
         sumModels = models
         if !models.contains(where: { $0.id == sumModel }) { sumModel = models.first?.id ?? "" }
     }
